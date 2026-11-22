@@ -4,6 +4,25 @@ What changed in each version of BackBeat, the firmware and the website (the edit
 <https://forrestpanda.github.io/backbeat/>). The version is on the device's boot screen and in SETUP > SYSTEM >
 ABOUT; the editor shows it next to the connect button.
 
+## Unreleased
+
+### Firmware
+
+- **A fill playing when CC 27 comes plays out its bar.** The change on the next bar (CC 27; on LIVE the F#4, G#4, A#4
+  keys, OCT+ held) dropped a fill already playing on the spot, so the pattern came back for the rest of the bar and
+  the section changed after that. Now the fill plays to the bar line and the change lands there; a longer fill loses
+  its bars after it. A fill pending still does not play, and one sent together with the CC 27 (one switch, either
+  order) is still dropped unheard, as in 0.9.6.
+- **The ending with a section cued.** A switch sending CC 27 n and CC 22 127 together jumps to section n on the next
+  bar, plays it once and stops: with no outro flagged in the song the ending takes the section cued, and a cued
+  section keeps its manner when the ending names it. Until now the second command cancelled the first: the section
+  playing ran to its end and stopped, or the section came and looped.
+
+### Website
+
+- **The editor's player** does the same: a section on the next bar (shift) lets a fill playing finish its bar, and
+  the ending takes the section cued.
+
 ## 0.9.6 (2026-11-19)
 
 ### Firmware

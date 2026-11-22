@@ -5,16 +5,20 @@
  *   A section change brings no fill of its own (asked 2026-10-14): a fill is CC 21's, and a footswitch that
  *   wants a fill into the change sends CC 21 with its CC 20 (either order: the fill to the bar's end, the
  *   change on the bar after it, as an arranger's AUTO FILL IN). Not with CC 27: the next bar is the change's,
- *   a fill with it does not play (2026-11-11).
+ *   a fill with it does not play (2026-11-11); a fill already playing ends there (2026-11-22).
  *   CC 20 n    go to section n (0..15, the song's) when the section playing ends: it plays its pattern out (its
  *              bars, from where it started); a one-bar section: the next bar. Stopped: start the loop with
  *              it. The section already playing asked for again (nothing else cued): nothing; with an
  *              ending pending it cancels the ending. A fill pending (asked before or after): on the bar
  *              after the fill instead
- *   CC 27 n    now: on the next bar, without waiting for the section's end, no fill of its own. A fill pending
- *              or playing is dropped on the spot, and a fill asked for while it waits is ignored: the change
- *              wins the bar line (asked 2026-11-11: "the section transition takes precedence over the fill,
- *              and the fill does not play"; until then the change waited for the fill's end, as CC 20's)
+ *   CC 27 n    now: on the next bar, without waiting for the section's end, no fill of its own. The change wins
+ *              the bar line (asked 2026-11-11: "the section transition takes precedence over the fill, and the
+ *              fill does not play"; until then the change waited for the fill's end, as CC 20's): a fill
+ *              pending is dropped, one sent with it (one switch, either order) never plays, and a fill asked for
+ *              while it waits is ignored. A fill already playing plays out its bar and ends at that bar line,
+ *              its bars after it gone (2026-11-22; until then it was dropped on the spot and the pattern came
+ *              back for the rest of the bar: "it stops playing the fill and it plays the main pattern instead
+ *              before the transition")
  *   CC 21 v    the fill, as an arranger's fill-in (2026-10-15, before: to the pattern's end): from now to
  *              the end of this bar (the FILL ONLY hits in, the NO FILL hits out; a section's fill bar of
  *              its own instead of the pattern's, its step i at the bar's step i, so the phrase is cut from
@@ -30,9 +34,12 @@
  *              in its marks): as value 1, the whole next bar (asked 2026-11-09). Any other value: from now, as above. SLOOP's fill-next-bar (fill_arm, the GLO layer's, gone) is not touched
  *   CC 22 n    ending: when the section playing ends (as CC 20; a fill pending: after it), section n (the
  *              outro) once, for the bars its longest pattern takes, then stop on the bar. n out of range or
- *              empty: the song's flagged outro, or with none the section playing ends, then stop (a fill
- *              pending: the stop after it). The outro playing already (nothing cued): it plays to its end,
- *              then stop.
+ *              empty: the song's flagged outro; with none, the section cued, if one is, in the manner it was
+ *              cued (on the next bar for a CC 27: one switch sending CC 27 n and CC 22 127 jumps to n and ends
+ *              with it; 2026-11-22, until then the ending won and the section was dropped); with none the
+ *              section playing ends, then stop (a fill pending: the stop after it). The outro cued already
+ *              (CC 27 n first, or CC 22 n then CC 27 n): its manner kept, the ending with it. The outro
+ *              playing already (nothing cued): it plays to its end, then stop.
  *   CC 28 n    the break (2026-10-18): section n through its break, the bars written to play before its pattern (sng.c),
  *              when the section playing ends, as CC 20 (a fill pending: after it, so one switch sends the fill and
  *              the break); the section playing too (it comes in again, through its break). n not a section (127):
@@ -133,18 +140,25 @@ static void pedal_name(uint32_t s, char *out)    /* the section's name for the s
  * 1"; a plain press, from now, until then). Until 2026-11-09 the fill bar sat on the section's last bars instead (the fill ending with the section);
  * the user: "the fill should happen after the section reaches its end, it seems it's replacing its last few bars" */
 enum { PF_NOW, PF_NEXT, PF_END };
-static void pedal_fill_drop(void)                 /* a change on the next bar (CC 27; LIVE's F#4, G#4, A#4 and OCT+ held;
-                                                   * 2026-11-11): a fill pending or playing goes, the change takes the
-                                                   * bar line */
+static void pedal_nextbar_take(void)              /* a change on the next bar (CC 27; LIVE's F#4, G#4, A#4 and OCT+ held;
+                                                   * 2026-11-11): the change takes the bar line. A fill pending goes; one
+                                                   * playing ends there, its bars after it gone (2026-11-22), unless it
+                                                   * began within a 32nd, one switch sending CC 21 and CC 27 together:
+                                                   * that one is dropped unheard, as asked 2026-11-11 */
 {
-    pedal_fill = 0;
-    pedal_fill_bars = 0;
+    if (pedal_fill && clk_abs() - pedal_fill_at >= BEAT_U / 8u) {
+        pedal_fill_bars = 1;                      /* heard already: out to the bar line, where the change lands */
+    } else {
+        pedal_fill = 0;
+        pedal_fill_bars = 0;
+    }
     pedal_fill_wait = 0;
+    pedal_nextbar = 1;
 }
 static int pedal_nextbar_cued(void)              /* a change waits for the next bar line alone (CC 27): live_block
                                                    * lands it there; a fill asked for meanwhile is ignored */
 {
-    return live_req >= 0 && !pedal_at_end && !pedal_fill && !pedal_fill_wait;
+    return pedal_nextbar && live_req >= 0;
 }
 static void pedal_fill_req(uint32_t mode)
 {
@@ -175,6 +189,7 @@ static void pedal_fill_req(uint32_t mode)
             eb_cut();                             /* (an entry or break playing: the fill cuts it) */
             pedal_fill = 1;
             pedal_fill_bars = (uint8_t)fill_bars_from(live_bar);
+            pedal_fill_at = clk_abs();            /* (a CC 27 with it drops it; later, it ends at the bar line) */
         }
     } else if (pedal_fill && pedal_fill_bars <= 1u && at + beat >= b16) {
         pedal_fill_wait = 1;                      /* the fill's last beat: another one next bar (live_block chains it) */
@@ -197,9 +212,12 @@ static void pedal_section_to(uint32_t s, uint32_t how, uint32_t brk)
     if (song.playing && live_req < 0 && (int32_t)s == live_sec && !pedal_end_req && !pedal_end_bars && !brk &&
         !sng_pending())                           /* (a song just loaded waits for a section: its own, not this one's) */
         return;                                   /* the section playing, asked for again: it plays already */
-    pedal_end_req = 0;                            /* an ending asked for before: the section wins */
-    pedal_end_bars = 0;
-    pedal_end_eb = 0;
+    if (!((int32_t)s == live_req && pedal_end_req)) {   /* an ending asked for before: the section wins (its outro asked
+                                                   * for again: still the ending, in this manner; 2026-11-22) */
+        pedal_end_req = 0;
+        pedal_end_bars = 0;
+        pedal_end_eb = 0;
+    }
     live_req = (int8_t)s;
     live_req_brk = (uint8_t)brk;                  /* (the last asked for wins: its break or not) */
     if (!song.playing) {
@@ -224,7 +242,10 @@ static void pedal_section_to(uint32_t s, uint32_t how, uint32_t brk)
         return;
     }
     if (how == PS_BAR)
-        pedal_fill_drop();                        /* the next bar is the change's: a fill pending or playing goes (2026-11-11) */
+        pedal_nextbar_take();                     /* the next bar is the change's: a fill pending goes, one playing ends
+                                                   * there (2026-11-11, 2026-11-22) */
+    else
+        pedal_nextbar = 0;                        /* (a CC 20 after a CC 27: the last asked for wins, fills with it) */
     pedal_at_end = (uint8_t)(how == PS_END && !pedal_fill && !pedal_fill_wait);   /* (a fill pending: this lands on the
                                                    * bar after it, live_block) */
     {
@@ -272,10 +293,16 @@ static void pedal_ending(uint32_t s)
         return;
     if (!pedal_section_ok(s) && sng_cur >= 0)
         s = sng_outro();                          /* the song's own outro, if one is flagged */
+    if (!pedal_section_ok(s) && live_req >= 0)
+        s = (uint32_t)live_req;                   /* none flagged, a section cued: it is the ending's (2026-11-22, asked:
+                                                   * a switch sending CC 27 n and CC 22 127 to jump from a solo to the
+                                                   * outro, "both a transition mid section (cc27) and playing the
+                                                   * ending"; until then the ending won and the section was dropped) */
     if (pedal_section_ok(s) && !(live_req < 0 && (int32_t)s == live_sec)) {   /* (the outro playing already, nothing
                                                    * cued: as no outro below, it plays out, then the stop) */
         char b[13];
-        pedal_section(s, PS_END);
+        if ((int32_t)s != live_req)
+            pedal_section(s, PS_END);             /* (cued already: in its manner, the next bar for a CC 27) */
         pedal_end_req = (uint8_t)pedal_bars(s);
         pedal_name(s, b);
         pedal_say(PU_ENDING, b);

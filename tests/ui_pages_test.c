@@ -670,14 +670,18 @@ int main(int argc, char **argv)
                   "LIVE: a change cued for the end, A#4 tapped: that change on the next bar instead");
             live_req = -1; pedal_at_end = 0;
             key(key_of_white(live_sec == 2 ? 0 : 2)); frames(2);   /* a change cued for the end, F#3's fill into it, then
-                                                             * F#4: the change on the next bar, the fill dropped (2026-11-11:
-                                                             * the change on the next bar wins over a fill, as CC 27) */
+                                                             * F#4: the change on the next bar wins over the fill (2026-11-11,
+                                                             * as CC 27): a fill waiting for its bar line is dropped, one
+                                                             * playing (heard for more than a 32nd) plays out its bar and
+                                                             * ends there (2026-11-22; the one-switch case: pedal_test.c) */
             key(BLACK[0]); frames(2);
             check(live_req >= 0 && !pedal_at_end && (pedal_fill || pedal_fill_wait), "LIVE: a white key, then F#3: the fill into the change");
+            frames(8);                                  /* (well past a 32nd) */
             key(BLACK[5]); frames(2);
-            check(live_req >= 0 && !pedal_at_end && !key_nextbar && !pedal_fill && !pedal_fill_wait,
-                  "LIVE: ..then F#4 tapped: the change on the next bar, the fill dropped (2026-11-11)");
-            live_req = -1; pedal_at_end = 0;
+            check(live_req >= 0 && !pedal_at_end && !key_nextbar && pedal_nextbar && !pedal_fill_wait &&
+                  (!pedal_fill || pedal_fill_bars == 1u),
+                  "LIVE: ..then F#4 tapped: the change on the next bar, a fill waiting dropped, one playing out to the bar line (2026-11-22)");
+            live_req = -1; pedal_at_end = 0; pedal_fill = 0; pedal_fill_bars = 0; pedal_nextbar = 0;
             fm1_in.notes |= 1u << BLACK[6]; frame();    /* G#4 held, a white key: on the next bar, as with OCT+ */
             key(key_of_white(live_sec == 2 ? 0 : 2)); frames(2);
             fm1_in.notes &= ~(1u << BLACK[6]); frame();

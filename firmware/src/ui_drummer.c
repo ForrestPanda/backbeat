@@ -165,8 +165,9 @@ static void drummer_key(uint32_t k, uint32_t nextbar)   /* a key down (ui_input.
                                                      * goes on the next bar instead; nothing cued: the next white key's
                                                      * change will (a second tap takes it back) */
         if (live_req >= 0 && (pedal_at_end || pedal_fill || pedal_fill_wait)) {   /* (a fill pending into it: dropped,
-                                                     * the change takes the bar line, as CC 27; 2026-11-11) */
-            pedal_fill_drop();
+                                                     * one playing ends at the bar line, the change takes it, as CC 27;
+                                                     * 2026-11-11, 2026-11-22) */
+            pedal_nextbar_take();
             pedal_at_end = 0;
             key_nextbar = 0;
         } else {

@@ -812,6 +812,8 @@ static uint32_t meter_num(uint32_t m) { return m & 31u ? m & 31u : 4u; }
 static uint32_t meter_den(uint32_t m) { return METER_DEN[(m >> 5) & 3u]; }
 static uint32_t meter_b16(uint32_t m) { return 16u * meter_num(m) / meter_den(m); }   /* the bar in 16ths */
 static uint32_t clk_16th(void) { return clk_beat * 4u + clk_pos / (BEAT_U / 4u); }
+static uint32_t clk_abs(void) { return clk_beat * BEAT_U + clk_pos; }   /* the transport's position in clock units (wraps:
+                                                    * compare a difference, pedal_nextbar_take) */
 static int clk_new_bar(uint32_t *last)          /* a bar starts in this block (not seen yet: *last, its index) */
 {
     uint32_t p = clk_16th(), b = meter_b16(clk_meter);
@@ -843,9 +845,15 @@ static uint32_t live_bar = 0xFFFFFFFFu;            /* clk_beat / 4 of the last b
  * (FILL ONLY steps and F hits play, NO FILL and N rest; a fill bar of its own instead of the pattern's), then the
  * pattern again from its top on the next bar, or the section asked for meanwhile; asked for in the bar's last beat,
  * the whole next bar. A section change waits for the section's end (CC 20; a fill pending: for the fill's end) or
- * lands on the next bar (CC 27: a fill pending or playing is dropped, the change wins, 2026-11-11); an ending plays
- * the outro for its bars, then stops on the bar */
+ * lands on the next bar (CC 27: the change wins the bar line, 2026-11-11: a fill pending is dropped, one playing
+ * ends at that bar line, 2026-11-22; until then it was dropped on the spot); an ending plays the outro for its bars,
+ * then stops on the bar */
 static volatile uint8_t pedal_fill;                /* the pedal's fill plays, for pedal_fill_bars (this bar counted) */
+static volatile uint8_t pedal_nextbar;             /* the change cued (live_req) takes the next bar line (CC 27): a fill asked
+                                                    * for meanwhile is ignored (pedal_nextbar_cued; cleared as it lands) */
+static uint32_t pedal_fill_at;                     /* clk_abs() where the pedal's fill began from a press (pedal_fill_req):
+                                                    * a CC 27 within a 32nd of it, one switch sending both, drops the fill
+                                                    * unheard; later, the fill plays out its bar (2026-11-22) */
 static volatile uint8_t pedal_at_end;              /* live_req (or the ending's stop) waits for the section's end */
 static volatile uint8_t pedal_fill_wait;           /* the fill starts on the next bar line (1): a fill bar of its own, whole
                                                     * (2026-10-30); none, CC 21 in the bar's last beat (the next bar, whole);
@@ -1229,6 +1237,7 @@ static __attribute__((noinline)) void live_block(void)   /* once a block while p
         } else if (pedal_fill_wait) {               /* asked again in its last beat: another one, straight on */
             pedal_fill_wait = 0;
             pedal_fill_bars = (uint8_t)fill_bars_from(live_bar);
+            pedal_fill_at = clk_abs() - BEAT_U;     /* (heard from its bar line: a CC 27 ends it at the next) */
         } else {
             pedal_fill = 0;
             pedal_fill_bars = 0;
@@ -1241,6 +1250,7 @@ static __attribute__((noinline)) void live_block(void)   /* once a block while p
         pedal_fill = 1;
         pedal_fill_bars = (uint8_t)fill_bars_from(eb_over ? 0u : live_bar);   /* (an entry or break over: the fill
                                                      * right after it, from the pattern's top, restarted below) */
+        pedal_fill_at = clk_abs() - BEAT_U;         /* (heard from its bar line: a CC 27 ends it at the next) */
     }
     if (pedal_at_end && live_bar % live_sec_bars() == 0u)   /* a request waits for the section's end: the pedal counts
                                                      * its bars since it started (live_bar), its pattern's the period */
@@ -1275,9 +1285,11 @@ static __attribute__((noinline)) void live_block(void)   /* once a block while p
             if (enter)
                 sng_eb(s, brk);                     /* its entry or break before its pattern (after the reset:
                                                      * counted from this step 0) */
-            pedal_fill = 0;                         /* (a fill never reaches here: the change waits for its end) */
+            pedal_fill = 0;                         /* (a fill never reaches here: the change waits for its end, or
+                                                     * ends it at this bar line, above) */
             pedal_fill_bars = 0;
             pedal_fill_wait = 0;
+            pedal_nextbar = 0;
             if (eb_bars) {                          /* the outro through its entry: its bars from the entry's end
                                                      * (below), the entry, then the pattern once, then the stop */
                 pedal_end_eb = (uint8_t)(pedal_end_req != 0u);
@@ -1355,6 +1367,7 @@ static void seq_stop(void)
 #if FELUCCA_DRUMMER
     pedal_fill = 0;                                 /* (fm1-drummer: the pedal's fill and ending too) */
     pedal_at_end = 0;
+    pedal_nextbar = 0;
     pedal_fill_bars = 0;
     pedal_fill_wait = 0;
     pedal_end_req = 0;

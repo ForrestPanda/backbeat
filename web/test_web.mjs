@@ -550,16 +550,34 @@ function editorPlay() {
     ok(!v.playing, "play: ..then the stop");
   }
   {   /* CC 27 with a fill (2026-11-11, asked: "the section transition takes precedence over the fill, and the fill does
-       * not play"): a fill playing or waiting is dropped, the section on the next bar; a fill asked for while a CC 27
-       * waits is ignored; CC 20 keeps the fill, the change on the bar after it (below) */
+       * not play"): a fill waiting is dropped, one playing plays out its bar and ends at the bar line, where the section
+       * comes (2026-11-22; until then it was dropped on the spot, the pattern back for the rest of the bar); one asked for
+       * at the same step as the CC 27 (one switch) is unheard; a fill asked for while a CC 27 waits is ignored; CC 20
+       * keeps the fill, the change on the bar after it (below) */
     const q = P.create(spec);
     P.request(q, 1); for (let i = 0; i < 4; i++) P.tick(q);   /* B (2 bars, no fill bar of its own), its second beat */
     P.fillNext(q);
     ok(q.fill && q.fillBars === 2, "play: CC 27 over a fill: a fill playing in B");
+    for (let i = 4; i < 8; i++) ev = P.tick(q);              /* a beat into the fill */
+    ok(ev.fill, "play: ..the fill heard");
     P.request(q, 0, true);
-    ok(q.req === 0 && !q.atEnd && !q.fill && !q.fillBars && !q.fillWait, "play: ..CC 27: the fill dropped, A cued for the next bar");
+    ok(q.req === 0 && !q.atEnd && q.fill && q.fillBars === 1 && !q.fillWait && q.nextBar, "play: ..CC 27: the fill out to the bar line, A cued there");
+    P.fillNext(q); P.fillNext(q, true); P.fillNext(q, "end");
+    ok(q.fill && q.fillBars === 1 && !q.fillWait, "play: ..a fill asked for meanwhile: ignored");
+    for (let i = 8; i < 15; i++) ev = P.tick(q);
+    ok(ev.fill && q.fill && q.sec === 1, "play: ..the fill to the bar's last step");
+    P.tick(q);
+    ok(q.sec === 0 && q.req < 0 && !q.fill && !q.nextBar && q.bar === 0, "play: ..A on the next bar, B's second bar never comes");
+    for (let i = 0; i < 4; i++) P.tick(q);
+    P.fillNext(q); P.request(q, 1, true);
+    ok(q.req === 1 && !q.fill && !q.fillWait, "play: one switch, the fill from now then CC 27: unheard");
     for (let i = 4; i < 16; i++) P.tick(q);
-    ok(q.sec === 0 && q.req < 0 && !q.fill && q.bar === 0, "play: ..A on the next bar, B's second bar never comes");
+    ok(q.sec === 1 && !q.fill, "play: ..B on the next bar");
+    for (let i = 0; i < 4; i++) P.tick(q);
+    P.request(q, 0, true); P.fillNext(q);
+    ok(q.req === 0 && !q.fill && !q.fillWait, "play: one switch, CC 27 then the fill from now: ignored");
+    for (let i = 4; i < 16; i++) P.tick(q);
+    ok(q.sec === 0 && q.req < 0 && !q.fill && q.bar === 0, "play: ..A on the next bar");
     for (let i = 0; i < 4; i++) P.tick(q);
     P.request(q, 1, true); P.fillNext(q); P.fillNext(q, true); P.fillNext(q, "end");
     ok(q.req === 1 && !q.atEnd && !q.fill && !q.fillWait, "play: CC 27 first: the fills asked for after it ignored (now, the next bar, at the end)");
@@ -761,6 +779,21 @@ function editorPlay() {
     ok(o.req < 0 && o.atEnd && o.endBars === P.bars(spec, k) && o.playing, "play: the ending while its outro plays: to the outro's end");
     for (let i = 4; i < 16 * P.bars(spec, k) + 1; i++) P.tick(o);
     ok(!o.playing, "play: ..then the stop");
+  }
+  {   /* a section on the next bar with the ending (shift-k then the ending, one switch sending CC 27 n and CC 22 127;
+       * 2026-11-22): no outro flagged, the section cued is the ending's, in its manner: on the next bar, once, then the
+       * stop; the other order the same (its outro asked for again keeps the ending) */
+    const nspec = { name: "N", bpm: 100, sections: spec.sections.map((s) => ({ ...s, outro: false })) };
+    for (const order of [0, 1]) {
+      const n = P.create(nspec);
+      P.request(n, 1); for (let i = 0; i < 6; i++) P.tick(n);   /* B (2 bars), mid-bar */
+      if (order) { P.ending(n, 2); P.request(n, 2, true); } else { P.request(n, 2, true); P.ending(n, null); }
+      ok(n.req === 2 && n.nextBar && !n.atEnd && n.endReq === P.bars(nspec, 2) && !n.endBars, `play: CC 27 with the ending (order ${order}): the section cued is the ending's, on the next bar`);
+      for (let i = 6; i < 16; i++) P.tick(n);
+      ok(n.sec === 2 && n.bar === 0 && n.endBars === P.bars(nspec, 2) && n.playing, "play: ..on the next bar, once");
+      for (let i = 0; i < 16 * P.bars(nspec, 2); i++) P.tick(n);
+      ok(!n.playing, "play: ..then the stop");
+    }
   }
   const st2 = P.create({ name: "N", bpm: 100, sections: [spec.sections[0]] });
   P.request(st2, 0); P.tick(st2); P.ending(st2, null);

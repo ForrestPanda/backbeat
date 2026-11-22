@@ -352,12 +352,32 @@ int main(void)
     assert(live_req == 1 && pedal_end_req == 0);
     advance(bar * 3u);
     assert(song.playing && live_sec == 1 && !pedal_end_bars);
-    /* ..and an ending after a section wins over it */
+    /* ..and an ending after a section, no outro flagged: the section cued is the ending's, at B's end, once, then the
+     * stop (2026-11-22; until then the ending won: B ended, then the stop, D dropped) */
+    lb = sng_bars(3);                                               /* (D's bars: the ending's) */
     cc(16, 20, 3); cc(16, 22, 9); advance(CTL * 2u);                /* (fill_now is read before the MIDI loop: one block more) */
-    assert(live_req == -1 && pedal_end_bars == live_bar + 1u);      /* (a 1-bar section: its end is the next bar) */
-    advance(bar);
-    assert(!song.playing);
-    printf("pedal: a section cancels an ending, an ending cancels a section PASS\n");
+    assert(live_req == 3 && pedal_at_end && !pedal_nextbar && pedal_end_req == lb && !pedal_end_bars);
+    advance(bar + CTL);                                             /* (a 1-bar section: its end is the next bar) */
+    assert(live_sec == 3 && pedal_end_bars == lb && song.playing);
+    advance(bar * lb + CTL);
+    assert(!song.playing && stopped - jumped >= bar * lb - CTL && stopped - jumped < bar * lb + CTL);
+    printf("pedal: a section cancels an ending, an ending takes the section cued PASS\n");
+    /* a section on the next bar with the ending, one switch: CC 27 3 and CC 22 127 (asked 2026-11-22, jumping from a
+     * solo to the outro: "both a transition mid section (cc27) and playing the ending"): no outro flagged, the section
+     * cued is the ending's: D on the next bar, once (its bars), then the stop. Until then the ending won: B played to
+     * its end and stopped, D never came. The other order, the outro cued for the ending asked for again: the same */
+    for (k = 0; k < 2u; k++) {
+        cc(16, 20, 1); advance(CTL * 3u);                  /* B from stopped */
+        advance(bar / 2u);
+        if (k) { cc(16, 22, 3); cc(16, 27, 3); } else { cc(16, 27, 3); cc(16, 22, 127); }
+        advance(CTL * 2u);
+        assert(live_req == 3 && pedal_nextbar && !pedal_at_end && pedal_end_req == lb && !pedal_end_bars && song.playing);
+        advance(bar + CTL);                                /* the next bar line passed: D, its bars then the stop */
+        assert(live_sec == 3 && pedal_end_bars == lb && !pedal_end_req && song.playing && jumped - t0 < bar + CTL);
+        advance(bar * lb + CTL);
+        assert(!song.playing && stopped - jumped >= bar * lb - CTL && stopped - jumped < bar * lb + CTL);
+    }
+    printf("pedal: CC 27 with CC 22 127 (either order): the section cued on the next bar is the ending's, once, then the stop PASS\n");
 
     /* the count-in (a setting): a section from stopped clicks a bar (two) first, then starts with it;
      * CC 23 cancels it; another section during it only changes what starts; playing: nothing changes */
@@ -497,17 +517,40 @@ int main(void)
         assert(live_sec == 0 && !fill_now);                /* A at D's end */
         cc(16, 23, 0); advance(CTL * 2u);
         /* CC 27 with a fill (asked 2026-11-11: "the section transition takes precedence over the fill, and the fill
-         * does not play"; until then the change came on the bar after the fill, as CC 20's): a fill playing is dropped
-         * on the spot and A comes on the next bar; sent first, the fills asked for after it are ignored; on one
-         * switch, either order, the same */
+         * does not play"; until then the change came on the bar after the fill, as CC 20's): a fill playing plays out
+         * its bar and A comes on the next bar line, the fill's second bar never (2026-11-22; until then the fill was
+         * dropped on the spot and the pattern came back for the rest of the bar: "it stops playing the fill and it
+         * plays the main pattern instead before the transition"); a fill asked for meanwhile is ignored; sent first,
+         * the fills asked for after it are ignored; on one switch, either order, no fill */
         cc(16, 20, 3); advance(CTL * 3u);
         advance(bar / 4u);
         cc(16, 21, 0); advance(CTL * 2u);
         assert(fill_now && pedal_fill && pedal_fill_bars == 2u);
+        advance(bar / 4u);                                 /* a beat into the fill */
         cc(16, 27, 0); advance(CTL * 2u);
-        assert(live_req == 0 && !pedal_at_end && !fill_now && !pedal_fill && !pedal_fill_bars && !pedal_fill_wait);
+        assert(live_req == 0 && !pedal_at_end && fill_now && pedal_fill && pedal_fill_bars == 1u && !pedal_fill_wait &&
+               pedal_nextbar);
+        cc(16, 21, 0); cc(16, 21, 1); cc(16, 21, 2); advance(CTL * 2u);   /* a fill asked for meanwhile: ignored */
+        assert(fill_now && pedal_fill_bars == 1u && !pedal_fill_wait);
+        advance(bar / 4u);
+        assert(fill_now && pedal_fill);                    /* the fill still, to the bar line */
         NEXT_BAR();
-        assert(live_sec == 0 && !fill_now && live_bar == 0);   /* A on the next bar: D's second bar never comes */
+        assert(live_sec == 0 && !fill_now && !pedal_fill && !pedal_nextbar && live_bar == 0);   /* A on the next bar:
+                                                            * D's second bar, the fill's, never comes */
+        cc(16, 23, 0); advance(CTL * 2u);
+        /* a fill from its bar line (CC 21 value 1), CC 27 right after it: heard, so out to the bar line */
+        cc(16, 20, 3); advance(CTL * 3u);
+        advance(bar / 4u);
+        cc(16, 21, 1); advance(CTL * 2u);
+        assert(pedal_fill_wait == 1u && !pedal_fill);
+        NEXT_BAR();
+        assert(fill_now && pedal_fill && pedal_fill_bars == 1u && live_bar == 1);   /* D's second bar, the fill */
+        cc(16, 27, 0); advance(CTL * 2u);
+        assert(live_req == 0 && fill_now && pedal_fill && pedal_fill_bars == 1u);
+        advance(bar / 2u);
+        assert(fill_now && pedal_fill);
+        NEXT_BAR();
+        assert(live_sec == 0 && !fill_now && !pedal_fill && live_bar == 0);
         cc(16, 23, 0); advance(CTL * 2u);
         cc(16, 20, 3); advance(CTL * 3u);
         advance(bar / 4u);
@@ -519,10 +562,13 @@ int main(void)
         NEXT_BAR();
         assert(live_sec == 0 && !fill_now && !pedal_fill);
         cc(16, 23, 0); advance(CTL * 2u);
-        for (order = 0; order < 2u; order++) {             /* one switch, either order */
+        for (order = 0; order < 4u; order++) {             /* one switch, either order: the fill on the next bar (value 1)
+                                                            * or from now (value 0, the same instant as the CC 27: dropped
+                                                            * unheard, pedal_nextbar_take) */
+            uint32_t v = order >> 1;
             cc(16, 20, 3); advance(CTL * 3u);
             advance(bar / 4u);
-            if (order) { cc(16, 27, 0); cc(16, 21, 1); } else { cc(16, 21, 1); cc(16, 27, 0); }
+            if (order & 1u) { cc(16, 27, 0); cc(16, 21, v); } else { cc(16, 21, v); cc(16, 27, 0); }
             advance(CTL * 2u);
             assert(live_req == 0 && !pedal_at_end && !fill_now && !pedal_fill && !pedal_fill_wait);
             NEXT_BAR();
@@ -530,7 +576,7 @@ int main(void)
             cc(16, 23, 0); advance(CTL * 2u);
         }
     }
-    printf("pedal: CC 21 with CC 20 (either order, before or after): the fill, the change on the bar after it; with CC 27: no fill, the change on the next bar PASS\n");
+    printf("pedal: CC 21 with CC 20 (either order, before or after): the fill, the change on the bar after it; with CC 27: the change on the next bar, a fill playing out to it, one with it unheard PASS\n");
     /* the ending with the outro A: after D's end (no fill), A once, the stop */
     cc(16, 20, 3); advance(CTL * 3u);                      /* D from stopped */
     advance(bar / 4u);
