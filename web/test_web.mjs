@@ -246,6 +246,127 @@ async function editorSetGate() {
   done();
 }
 
+/* ------------------------- fm1-drummer: the arrangement, a song played through (2026-11-28) --- */
+function editorArrangement() {
+  const tmp = mkdtempSync(join(tmpdir(), "arr-"));
+  const ex = JSON.parse(readFileSync(join(HERE, "../tests/example-arrangement.json"), "utf8"));
+  execFileSync(PYTHON, [join(HERE, "../tools/fm1_song.py"), join(HERE, "../tests/example-arrangement.json"), "--out", join(tmp, "a.bin")], { stdio: "ignore" });
+  const b = E.SNG.pack(ex);
+  ok(eq([...new Uint8Array(readFileSync(join(tmp, "a.bin")))], [...b]), "arrangement: SNG.pack == tools/fm1_song.py (names resolved)");
+  const h = E.SNG.check(b);
+  ok(h && h.bytes === b.length && h.arr.length === 4 && h.arr[2].times === 0 && h.arr[2].way === 2 && h.arr[2].bar === 3 && h.arr[1].way === 1,
+    "arrangement: SNG.check reads the entries");
+  const back = E.SNG.unpack(b);
+  ok(js(back.arrangement) === js([{ section: 0, times: 2 }, { section: 1, times: 2, fill: "end" }, { section: 2, times: "hold", fill: 3 }, { section: 3, times: 1 }])
+    && eq([...E.SNG.pack(back)], [...b]), "arrangement: unpacked by number, packed again the same");
+  let bad = 0;
+  for (const a of [[{ section: "NOPE" }], [{ section: 9 }], [{ section: 0, times: 300 }], [{ section: 0, fill: 0 }], Array(33).fill({ section: 0 })])
+    try { E.SNG.pack({ ...ex, arrangement: a }); } catch (e) { bad++; }
+  ok(bad === 5, "arrangement: a bad entry refused (no such section, times, a fill's bar 0, 33 entries)");
+  const c = b.slice(); c[c.length - 3] = 9;
+  ok(!E.SNG.check(c), "arrangement: SNG.check refuses an entry past the sections");
+
+  /* the player against the firmware (tests/arr_test.c, the same song and the same bars) */
+  const one = (n) => "x" + ".".repeat(n - 1);
+  const song = { name: "ARR", bpm: 120, sections: [
+    { name: "IN", steps: 16, div: "1/16", lanes: { KICK: one(16) } },
+    { name: "VERSE", steps: 32, div: "1/16", lanes: { SNARE: one(32) } },
+    { name: "SOLO", steps: 64, div: "1/16", lanes: { HAT: one(64) }, fillbar: { steps: 32, lanes: { KICK: one(32), SNARE: one(32) } } },
+    { name: "OUT", steps: 16, div: "1/16", lanes: { KICK: one(16), HAT: one(16) } }] };
+  /* ticks until the stop (or max bars), a callback at each tick before it; landings and fills by bar */
+  const run = (spec, start, at = () => {}, maxBars = 40, mode = true) => {
+    const st = E.PLAY.create(spec, 0, mode), land = [], fills = [];
+    start(st);
+    let u = 0, sec = -2, fill = false, stop = -1;
+    while (u < maxBars * 192) {
+      at(st, u / 192);
+      const ev = E.PLAY.tick(st);
+      if (!ev) { stop = u / 192; break; }
+      if (ev.sec !== sec) { land.push(`${Math.floor(u / 192)}:${ev.sec}`); sec = ev.sec; }
+      if (ev.fill && !fill) fills.push(Math.floor(u / 192));
+      fill = ev.fill;
+      u += 12;
+    }
+    return { land: land.join(" "), fills: fills.join(" "), stop, st };
+  };
+  const ARR = [{ section: 0, times: 2 }, { section: 1, times: 2, fill: "end" }, { section: 2, times: "hold", fill: 3 }, { section: 3 }];
+  {
+    let held = null;
+    const r = run({ ...song, arrangement: ARR }, (st) => E.PLAY.go(st), (st, bar) => {
+      if (bar === 13.5) held = E.PLAY.arrInfo(st);
+      if (bar === 14.25) E.PLAY.go(st);
+    });
+    ok(r.land === "0:0 2:1 6:2 18:3" && r.fills === "5 16" && r.stop === 19,
+      `arrangement: the player as the firmware (IN x2, VERSE x2 its fill, SOLO held, the go, OUT, the stop: ${r.land} / ${r.fills} / ${r.stop})`);
+    ok(held && held.part === "PART 3/4" && held.time === "HOLD" && held.go === "OUT", "arrangement: the view's words while SOLO holds (PART 3/4, HOLD, GO > OUT)");
+  }
+  {
+    const r = run({ ...song, arrangement: ARR }, (st) => E.PLAY.request(st, 2), (st, bar) => { if (bar === 3.25) E.PLAY.go(st); });
+    ok(r.land === "0:2 8:3" && r.fills === "6" && r.stop === 9, `arrangement: a go past the fill's bar: the next time through; a start on SOLO follows (${r.land} / ${r.fills})`);
+  }
+  {
+    const r = run({ ...song, arrangement: ARR }, (st) => E.PLAY.go(st), (st, bar) => { if (bar === 0.25) E.PLAY.request(st, 3); });
+    ok(r.land === "0:0 1:3" && r.stop === 2, "arrangement: a jump to OUT: its entry, the stop after it");
+  }
+  {
+    const r = run({ ...song, arrangement: [{ section: 2, fill: "end" }, { section: 3 }] }, (st) => E.PLAY.go(st));
+    ok(r.land === "0:2 6:3" && r.fills === "4" && r.stop === 7, "arrangement: the fill at the end with a fill bar of its own, after the section");
+  }
+  {
+    const r = run({ ...song, arrangement: [{ section: 0 }, { section: 0, times: 2, fill: 1 }, { section: 3 }] }, (st) => E.PLAY.go(st));
+    ok(r.land === "0:0 3:3" && r.fills === "2" && r.stop === 4, "arrangement: the same section twice in a row, its fill from bar 1");
+  }
+  {
+    const r = run(song, (st) => E.PLAY.request(st, 0), (st, bar) => { if (bar === 4.25) E.PLAY.go(st); }, 8);
+    ok(r.land === "0:0 5:1" && r.stop < 0, "arrangement: none: the song loops, the go is the next section");
+  }
+  /* arrangement mode (2026-11-28; the device's HOME held): off, the song loops, the go is the next section; turned on
+     while playing it follows the section playing; turned off it drops its cue */
+  {
+    const r = run({ ...song, arrangement: ARR }, (st) => E.PLAY.request(st, 1), (st, bar) => { if (bar === 6.25) E.PLAY.go(st); }, 12, false);
+    ok(r.land === "0:1 8:2" && r.stop < 0, `arrangement: mode off: VERSE loops, the go is the next section (${r.land})`);
+  }
+  {
+    let cued = null, dropped = null;
+    const r = run({ ...song, arrangement: ARR }, (st) => E.PLAY.request(st, 2), (st, bar) => {
+      if (bar === 0.25) E.PLAY.arrModeSet(st, true);
+      if (bar === 4.25) { E.PLAY.go(st); cued = st.req; }
+      if (bar === 4.5) { E.PLAY.arrModeSet(st, false); dropped = st.req; }
+    }, 16, false);
+    ok(cued === 3 && dropped === -1 && r.land === "0:2" && r.stop < 0, `arrangement: mode on mid-play follows SOLO, the go cues OUT; off drops it (${r.land})`);
+  }
+  {
+    const st = E.PLAY.create({ ...song, arrangement: ARR }, 0, false);
+    E.PLAY.arrModeSet(st, true);
+    ok(st.arr.length === 4 && !st.playing, "arrangement: mode on stopped: its entries (the view cues the first's section)");
+  }
+  /* the Song tab's edits: the entries follow their sections */
+  {
+    const sp = { sections: [{}, {}, {}, {}], arrangement: [{ section: 0 }, { section: 1 }, { section: 2 }, { section: 3 }] };
+    E.SED.arrRenum(sp, 4, (n) => n > 2 ? n + 1 : n);                       /* a copy of section 2 after it */
+    ok(js(sp.arrangement.map((e) => e.section)) === "[0,1,3,4]", "arrangement: a section copied: the ones after it move up");
+    E.SED.arrRenum(sp, 5, (n) => n === 2 ? "B" : n > 2 ? n - 1 : n);       /* section 2 deleted */
+    ok(js(sp.arrangement.map((e) => e.section)) === "[0,2,3]", "arrangement: a section deleted: its entries go, the ones after move down");
+    E.SED.arrRenum(sp, 4, (n) => n === 3 ? 4 : n === 4 ? 3 : n);           /* sections 3 and 4 swapped */
+    ok(js(sp.arrangement.map((e) => e.section)) === "[0,3,2]", "arrangement: sections moved: the entries swap");
+    const one1 = { sections: [{}], arrangement: [{ section: 0 }] };
+    E.SED.arrRenum(one1, 1, () => "X");
+    ok(!("arrangement" in one1), "arrangement: none left: no arrangement");
+    ok(js(E.SED.arrNorm({ sections: [{ name: "A" }, { name: "Verse" }], arrangement: ["verse", { section: "A", times: "hold" }] }))
+      === js([{ section: 1, times: 1 }, { section: 0, times: "hold" }]), "arrangement: names resolved to numbers for the editor");
+  }
+  {   /* the Song tab's rows act on the entry as it is (2026-11-28: copies kept from the last redraw were written back,
+         undoing a times or section set meanwhile, and a row's buttons left the list undrawn in Firefox) */
+    const f = html.slice(html.indexOf("function sedArrRender"), html.indexOf('$("sed-arr-add").disabled'));
+    ok(!/\{ \.\.\.e,|const \{ fill, \.\.\.rest \} = e\b|sp\.arrangement\.splice/.test(f) && (f.match(/set\(i, \(c\) =>/g) || []).length === 5
+      && !/if \(rows\.contains\(document\.activeElement\)\) return;/.test(f),
+      "arrangement: the Song tab's rows read the entry when they act; a click redraws them");
+  }
+  ok(E.PEDALIN.route([0xBF, 29, 0], 16).kind === "go" && E.PEDALIN.say({ kind: "go" }, null) === "GO", "arrangement: CC 29 on the pedal input is the go");
+  ok(html.includes('id="play-go"') && html.includes('id="sed-arr-rows"') && html.includes('id="pl-arr"') && html.includes('id="play-arr"'),
+    "arrangement: the Go button, the ARR mode badge, the Song tab's rows, the view's place");
+}
+
 /* ------------------------- fm1-drummer: songs (the Song and Setlist tabs) --- */
 async function editorSongs() {
   const C = E.CMD;
@@ -2180,11 +2301,12 @@ function editorTabs() {
     && /id="p-settings"[\s\S]*id="bkgroup"[\s\S]*id="p-sequencer"/.test(html) && !/id="p-song"|id="slots"|data-tab="song"/.test(html),
     `editor: ${tabs.length} tabs, one panel each (${tabs.join(" ")})`);
   /* drums only: SLOOP's Sound, Tracks and Library tabs, the synth step grid, piano roll, MIDI files, CHOP and FM6 are gone; a tab
-     remembered from SLOOP's editor opens the first one; the side bar's headings */
+     remembered from SLOOP's editor opens the first one; the side bar's headings. (ARR: Jam's arranger, gone; the one ARR left
+     is the arrangement mode's badge, the device's since 2026-11-28) */
   ok(!/id="p-(sound|tracks|library)"|id="(stepgrid|rollcv|midifile|chop|fm6panel|trackbar|engine|preset)"/.test(html)
     && !/\b(ROLL|SMF|FM6|CHOP|UP|LIB)\s*=|function (renderMixer|chopUI|renderLib|fm6Send|capturePatch)\b/.test(html)
     && /return TABS\[0\];/.test(html) && TABS[0] === "setlist" && js(TABS.slice(-1)) === js(["sequencer"])
-    && !/\bARR\b|arranger\.h|CMD\.PROJECT|slotUsed|renderSlots|readSong\b|sendSong|SECTIONS A-D/.test(html) && /a\.slot < 0 \? "NO SONG"/.test(html)
+    && !/\bARR\b(?!<\/button>)|arranger\.h|CMD\.PROJECT|slotUsed|renderSlots|readSong\b|sendSong|SECTIONS A-D/.test(html) && /a\.slot < 0 \? "NO SONG"/.test(html)
     && js([...html.matchAll(/<div class="navh" data-t="(\w+)">/g)].map((x) => x[1])) === js(["navDrums", "navSounds", "navDevice", "navFuture"]),
     "editor: drums only (no Sound / Tracks / Library, synth grid, roll, MIDI files, CHOP, FM6; no Jam since 2026-10-27: no ARR, PROJECT, project slots, Song page); first tab the setlist, the sequencer under \"future\"");
   /* the cards: the drum track's PATTERN and FX (FILTER, INSERT, INSERT 2), the globals (params.c's pages) */
@@ -2224,7 +2346,7 @@ function editorTabs() {
     /* the import card takes a song JSON too (into the editor), the player has the count-in, the editor undo / redo and keys */
     ok(/id="gpi-file" type="file" accept="\.gp3,\.gp4,\.gp5,\.mid,\.midi,audio\/midi,audio\/x-midi,\.json,application\/json"/.test(html) && /id="play-count"/.test(html)
       && /id="sed-undo"/.test(html) && /id="sed-redo"/.test(html) && /id="sed-playsec"/.test(html) && /function sedKey\(e\)/.test(script)
-      && /\$\("sed"\)|for \(const id of \["gpi", "sed"\]\)/.test(script) && /PLAY\.create\(spec, SPLAY\.count\)/.test(script)
+      && /\$\("sed"\)|for \(const id of \["gpi", "sed"\]\)/.test(script) && /PLAY\.create\(spec, SPLAY\.count(, SPLAY\.arrMode)?\)/.test(script)
       && /title: `\$\{t\("sedKey"\)\}\$\{key\}`/.test(script) && /\["sed-undo", "Ctrl\+Z"\]/.test(script) && /\$\("play-fill"\)\.title = "CC 21  " \+ t\("sedKey"\) \+ "f"/.test(script),
       "editor: the import card opens a JSON (or a drop on it or the editor), the player counts in, the editor has undo / redo / keys / play this section");
     /* a MIDI file (since 2026-10-19): told by its MThd bytes, converted by gp2song.py's own reader; PyGuitarPro fetched for Guitar Pro files only */
@@ -2473,6 +2595,7 @@ await editorV7();
 await editorV8();
 await editorBackup();
 await editorSongs();
+editorArrangement();
 editorPlay();
 editorSed();
 editorFillBar();

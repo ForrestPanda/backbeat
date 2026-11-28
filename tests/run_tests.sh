@@ -37,12 +37,16 @@ run "application USB recovery and boot-loop guard" "$OUT/recovery_test"
 
 $CC -O2 -w -Ibuild/gen -Ifirmware/src -o "$OUT/pedal_test" tests/pedal_test.c -lm
 run "pedal: a song's sections, next / previous, stop, tap tempo, fills, endings, the count-in over TRS MIDI" "$OUT/pedal_test"
+$CC -O2 -w -Ibuild/gen -Ifirmware/src -o "$OUT/arr_test" tests/arr_test.c -lm
+run "arrangement: a song played through, entries and their times, held until the go (CC 29), fills into the next, jumps" "$OUT/arr_test"
 $CC -O2 -w -Ibuild/gen -Ifirmware/src -o "$OUT/song_test" tests/song_test.c -lm
 run "songs: packed form, PC loads one, its sections on the bar, the outro, PC 127 unloads" "$OUT/song_test"
 run "songs: a section is whole bars of its time signature (tools/fm1_song.py bar_fit)" python3 tests/song_bars_test.py
 run "clock: tools/fm1_clock_cal.py measures drums, a clock and the trim on captures of known error" python3 tests/clock_cal_test.py
 run "songs: the example packed by tools/fm1_song.py passes the firmware's check" sh -c \
     "python3 tools/fm1_song.py tests/example-song.json --out $OUT/example-song.bin >/dev/null && $OUT/song_test $OUT/example-song.bin"
+run "songs: an arrangement packed by tools/fm1_song.py passes the firmware's check" sh -c \
+    "python3 tools/fm1_song.py tests/example-arrangement.json --out $OUT/example-arrangement.bin | grep -q 'arrangement: INTRO x2, VERSE x2 fill at the end, SOLO HOLD fill from bar 3, OUTRO x1, stop' && $OUT/song_test $OUT/example-arrangement.bin"
 run "songs: the example played by the pedal and rendered (tools/fm1_render.py, tests/song_render.c)" sh -c \
     "python3 tools/fm1_render.py tests/example-song.json --out $OUT/example-song.wav --tail 0.5 >/dev/null && [ -s $OUT/example-song.wav ]"
 run "kit: tools/mkkit.py from the CC0 recordings into a USR3+4 image, the example rendered with it" sh -c \

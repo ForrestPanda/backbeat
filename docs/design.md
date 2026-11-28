@@ -52,6 +52,7 @@ repeats its message does no harm; next / previous / tap count presses.
 | CC 21, value v | the fill. A section with a fill bar of its own, as an arranger's fill-in: from now to the end of this bar (the fill bar instead of the pattern's, its step i at the bar's step i), then the pattern again from its top on the next bar, or the section asked for. A section without one: fill mode from now to the section's end (the FILL ONLY hits in, the NO FILL hits out, where they sit; a section with no fill at all: nothing changes), then the pattern on from its top, no restart, or the section asked for at that end. Asked for in the bar's last beat: the whole next bar (no fill bar, in the section's last bar: the whole next cycle). Value 1: the whole next bar from anywhere in this one (a fill bar whose hits lead off the bar); in a fill, the next bar a fill too. Value 2: the fill at the section's end: the section through, then its fill bar of its own, whole, then the pattern from its top or the section asked for (on the section's last bars, replacing them, until 2026-11-09); no fill bar of its own: as value 1, the whole next bar (a plain press until 2026-11-09). Any other value: from now. Sent with a section change at the section's end (CC 20, 22, 24, 25, 28; the same footswitch, either order): the fill into it, the change on the bar after the fill. Sent with CC 27 (either order): no fill, the change on the next bar (2026-11-11) | done (to the pattern's end 2026-10-13; the arrangers' way 2026-10-15; value 1 2026-10-16; to the section's end without a fill bar 2026-10-17; value 2 2026-11-08, item 12) |
 | CC 22, value n | ending: the section playing ends (as CC 20), section n once as the outro, stop on the bar; n empty or out of range: the song's flagged outro; with none, the section cued, if one is, in its manner; with none the section ends, then stop. The outro cued already keeps its manner: a switch sending CC 27 n and CC 22 127 jumps to n on the next bar and ends with it (asked 2026-11-22, jumping from a solo to the outro; until then the ending won and the section was dropped) | done (at the section's end 2026-10-13; with the section cued 2026-11-22, run on the unit by the user the same day: "that's what I wanted, perfect") |
 | CC 23 | stop now | done |
+| CC 29 | the go, in arrangement mode (HOME held; LIVE at power-on): a song with an arrangement moves on to its next entry when the section playing ends, a held entry (a solo) or a counted one, through the entry's way (its fill as written); stopped: the arrangement from its first entry (the count-in first). A song without one, or the mode off: as CC 24 | firmware and host tests 2026-11-28 (`tests/arr_test.c`); installed on the unit the same day, not yet tried there |
 | CC 24 / CC 25 | next / previous section, empty ones skipped, wrapping, as CC 20; stopped (nothing cued): the first / the last | done |
 | CC 26 | tap tempo | done |
 | PC n | load song n: 0..15 the user's slots (0..7 until 2026-10-14), 16..31 the factory grooves (since 2026-10-15); 32..127: no song, A..D again | done (verified on the unit 2026-10-24, from an Ampero patch change) |
@@ -1690,6 +1691,60 @@ hazard; what it found and what was done:
   that track, which the editor's file restores; read in place as the user samples are, no RAM copy).
   Do the arrangement first, then count the transcriptions that still do not fit a sector: the event list is worth
   its code only if that number is not zero. Not started.
+  **Layer 1 started 2026-11-28** (the user: "a song or backing track mode ... specify section repetition counts and
+  section transitions, with the added option of waiting for a transition request (not to a specific section, just a go
+  to the registered next section) for long running improvisations, solos"). Decided with the user that day:
+  - **The go is a CC of its own, CC 29** (not CC 24, which keeps meaning the next section by number). It lands at the
+    section's end, as CC 20 (not on the next bar).
+  - **An entry**: a section, its times (1..255) or **held** (until the go), and its **way into the next**: plain, the
+    fill at the end (CC 21 value 2's: the fill bar after the last bar; a section without one: fill mode in its last
+    bar), or the **fill from bar b** of its last time through (the user's example: a 2-bar fill in bar 3 of a 4-bar
+    section, then the change). The change follows the fill, as CC 21 with CC 20 does: a 1-bar fill from bar 3 of 4
+    changes after bar 3. The last entry's end is the stop (its fill first, if it has one).
+  - **A jump follows**: a section asked for by the pedal (CC 20, 27, 24, 25, 28) lands as it always did, and the
+    arrangement goes on from the entry naming it next after the one playing (wrapping); a section not in the order
+    leaves the arrangement waiting until the go, which starts it from its top. An ending (CC 22) or a section the
+    pedal cued takes the place of the entry's own change; a fill already asked for is the way out.
+  - **A go too late for the fill** (in or past bar b): the next time through is the last, so the written fill plays
+    (chosen by Claude, not asked; the other choice: the change at this end without the fill). Revisit if it feels slow
+    on stage.
+  Format: the header's flags bit 2 (`SNG_H_ARR`), the arrangement last (after the song's note): a count (1..32), then
+  3 bytes an entry (section | way << 4, times with 0 held, the fill's bar). An older firmware reads such a song and
+  loops it as before (the bytes after the sections are not checked). The device keeps it when SAVE held repacks a
+  section, and the SECTIONS screen's copy, take out and move renumber the entries (a section taken out takes its
+  entries with it). Code: `pedal.c` `arr_*` and `pedal_go`, `seq.c live_block` calls `arr_bar` at each bar line,
+  `sng.c` checks and reads it; `tools/fm1_song.py` writes it from `"arrangement"` (its docstring) and describes it.
+  Tests: `tests/arr_test.c` (the go from stopped, the counts, both fills, the hold and the go, a go past the fill's
+  bar, jumps, the same section twice, the packed form and the edits), `tests/example-arrangement.json`. Golden renders
+  unchanged. Image 572200 B, RAM 74592 B.
+  **LIVE and the editor, the same day.** LIVE shows the place: "PART 2/5" and "2 OF 3" (or "HOLD", amber) on the bar's
+  line, at the name's right on the bar-big layout (`ui_drummer.c live_arr`); a held entry with nothing cued says where
+  the go leads on the state line, "GO > OUTRO" (or STOP). Renders: `live-arr`, `live-arr-hold`, `live-big-arr`,
+  `live-big-arr-hold` (ui_pages_test). Image 572900 B. The editor: `SNG.arrOf` / `pack` / `check` / `unpack` (the bytes
+  as `fm1_song.py`'s; a slot read back keeps the arrangement, `SNG.summaries` counting its bytes), the Song tab's
+  Arrangement (an entry a row: section, times or hold, plain / fill at the end / fill from bar b, moved, taken out; "Play
+  it through"; the entries kept by section number and renumbered with the sections' copy, move, split, merge and
+  delete, `SED.arrRenum`; a name in a loaded JSON resolved to its number; "Play this section" loops without it), and
+  the player: `PLAY.arr*` and `PLAY.go` the firmware's rules (test_web.mjs plays the arr_test.c song and gets the same
+  bars), a Go button (key a), the pedal input's CC 29, the place and GO > on the view. Checked in headless Firefox:
+  the rows, Play it through, the hold, the go. **Not done yet**: `gp2song.py` writing the order from the markers,
+  `docs/ampero-setup.md` (a switch for CC 29), the site regenerated (`web/make_site.py`), and the unit.
+  **A mode, the same evening** (the user, after the first install: "I want this to be a mode playing, 'arrangement' for
+  example"; then "long press home to enable arrangement, there should be some UI element that indicates it is
+  active", LIVE by default, CC 29 the next section in LIVE). `seq.c arr_mode`: 0 LIVE (the arrangement ignored: the
+  sections loop until the pedal says otherwise, CC 29 as CC 24), 1 ARRANGEMENT; LIVE at power-on, not kept. HOME held
+  0.7 s on the song screens turns it (`ui_drummer.c drummer_input`, BT_HOLD, unused until then; the release is no tap,
+  so the layout stays; a HOME that unlocked a layer is not taken), with a message (ARRANGEMENT ON / OFF, "ON: NONE IN
+  THIS SONG"). The badge: ARR after the song's number on LIVE's header, both layouts, filled in the drums' colour when
+  the song has an arrangement, framed grey when it has none (`live_head`; renders `live-big-arr`, `live-arr-none`).
+  Turned on while playing, the arrangement takes the section playing (its entry, counted from the pattern's next top);
+  stopped, its first entry's section is cued. Turned off, what it cued (the next entry, the last entry's stop) is
+  dropped and the section loops; a fill it armed plays (`pedal.c arr_mode_set`). `sng_narr` is the entries played (0
+  with the mode off), `sng_has_arr` the song's. The editor's player has it too: an ARR button by the song's name
+  (`PLAY.arrModeSet`, kept from song to song for the page's session, off at load), "Play it through" turns it on. Tests:
+  arr_test (off: loops, CC 29 next; on mid-play: follows; off: the cue dropped; on stopped: the first cued),
+  ui_pages_test (HOME held on and off, the tap after a hold none, the tap still the layout), test_web.mjs (the same
+  three in the player), headless Firefox (the badge, off clearing the place). Image 573500 B.
 
 ## The battery (2026-10-27)
 

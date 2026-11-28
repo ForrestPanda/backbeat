@@ -48,6 +48,19 @@ comes back with the next section that has none. On the device, KNOB 1 and the ta
 (LIVE's "bpm" label amber), and SAVE held keeps it with the section. The editor's section editor has a BPM box per
 section (blank: the song's); the importer sets one from a tempo change in the file that falls on a section's first
 bar. A firmware before 2026-11-07 refuses a song with one.
+"arrangement" (2026-11-28): the song played through, an order of up to 32 entries, the device moving on by itself:
+
+    "arrangement": [{"section": "INTRO"}, {"section": "VERSE", "times": 2, "fill": "end"},
+                    {"section": "SOLO", "times": "hold", "fill": 3}, {"section": "OUTRO"}]
+
+"section" a section's name (case does not matter) or its number from 0 (the pedal's CC 20 n); "times" how often its
+pattern plays (1..255, default 1), or "hold": until the pedal's go (CC 29), for a solo whose length is decided on
+stage; "fill" the way into the next entry: left out, plain at the section's end; "end", the section's fill after its
+last time through (its fill bar after its last bar, as CC 21 value 2; without one, fill mode in its last bar); a
+number b, the fill from bar b of its last time through (a 2-bar fill bar from bar 3 of a 4-bar section ends with it),
+the next entry after the fill. The last entry's end is the stop. The pedal keeps every meaning: a section asked for
+lands as it does and the arrangement goes on from that section's next place in it. A firmware before 2026-11-28 plays
+the song without it (the sections looping as before).
 Lanes:
 KICK, KICK2, SNARE, CLAP, HAT, OPENHAT, PEDAL, RIM, SNARE2, LOWTOM, MIDTOM, HITOM, CRASH, RIDE, SHAKER, COWBELL
 (MIDTOM since 2026-10-14, where the conga was: "CONGA" still reads as it; spaces and case do not matter). div: 1/4 1/8 1/16 1/32 8T 16T 1/2 1BAR 2BAR. time: the section's meter,
@@ -322,6 +335,50 @@ def pack_section(sec, index):
     return bytes(out + body)
 
 
+WAYS = {"plain": 0, "end": 1}                     # an entry's way into the next (sng.c SNG_AT_*; 2: from a bar)
+ARR_MAX = 32
+
+
+def pack_arrangement(spec, secs):
+    """the arrangement's bytes (sng.c SNG_H_ARR: a count, then section | way << 4, times (0 held), the fill's bar), or b"" """
+    arr = spec.get("arrangement")
+    if not arr:
+        return b""
+    if not isinstance(arr, list) or len(arr) > ARR_MAX:
+        sys.exit(f"arrangement: a list of 1 to {ARR_MAX} entries")
+    names = [str(s.get("name", f"PART {i + 1}"))[:12].upper() for i, s in enumerate(secs)]
+    out = bytearray([len(arr)])
+    for i, e in enumerate(arr):
+        if not isinstance(e, dict):
+            e = {"section": e}
+        sec = e.get("section")
+        if isinstance(sec, int) and not isinstance(sec, bool):
+            k = sec
+        elif str(sec).upper() in names:
+            k = names.index(str(sec).upper())
+        else:
+            sys.exit(f"arrangement {i + 1}: no section {sec!r}")
+        if not 0 <= k < len(secs):
+            sys.exit(f"arrangement {i + 1}: section {k} past the song's {len(secs)}")
+        times = e.get("times", 1)
+        times = 0 if times in ("hold", 0) else int(times)
+        if not 0 <= times <= 255:
+            sys.exit(f"arrangement {i + 1}: times must be 1..255 or \"hold\"")
+        fill = e.get("fill", "plain")
+        if fill is None or fill is False:
+            fill = "plain"
+        if isinstance(fill, int) and not isinstance(fill, bool):
+            if not 1 <= fill <= 255:
+                sys.exit(f"arrangement {i + 1}: a fill's bar is 1..255")
+            way, bar = 2, fill
+        elif str(fill) in WAYS:
+            way, bar = WAYS[str(fill)], 0
+        else:
+            sys.exit(f"arrangement {i + 1}: fill must be \"end\", a bar number, or left out")
+        out += bytes([k | way << 4, times, bar])
+    return bytes(out)
+
+
 def pack(spec):
     secs = spec.get("sections", [])
     if not 1 <= len(secs) <= SNG_SECTIONS:
@@ -338,12 +395,14 @@ def pack(spec):
         sys.exit(f"swing_grid must be one of {' '.join(SWING_GRIDS)}")   # each sharing them (seq.c grid_den8, since 2026-10-19)
     name = str(spec.get("name", "SONG"))[:12].encode("ascii", "replace").ljust(12, b"\0")
     note = note_bytes(spec.get("notes"), "song")      # the song's note, after the sections (2026-11-02)
+    arr = pack_arrangement(spec, secs)                 # the arrangement, last (2026-11-28)
     hdr = SNG_MAGIC + name + struct.pack("<HBBBBBB", bpm, kit, swing, int(spec.get("drum_level", 100)),
                                           int(spec.get("drum_reverb", 20)), len(secs),
-                                          SWING_GRIDS.index(swing_grid) | (2 if note else 0)) + bytes(8)
+                                          SWING_GRIDS.index(swing_grid) | (2 if note else 0) | (4 if arr else 0)) + bytes(8)
     body = b"".join(pack_section(s, i) for i, s in enumerate(secs))
     if note:
         body += bytes([len(note)]) + note
+    body += arr
     for w in bar_warnings(spec):                     # (a warning: the device plays it, but times it in whole bars)
         print(f"warning: {w}", file=sys.stderr)
     blob = hdr + body
@@ -391,6 +450,17 @@ def describe(blob):
     q = SNG_HDR + sum(s[6] for s in sections(blob))
     if blob[23] & 2:
         print("  notes: " + blob[q + 1:q + 1 + blob[q]].decode("latin-1").replace("\n", " / "))
+        q += 1 + blob[q]
+    if blob[23] & 4:                                 # the arrangement (2026-11-28)
+        names = [s[0] for s in sections(blob)]
+        parts = []
+        for i in range(blob[q]):
+            a, times, bar = blob[q + 1 + 3 * i:q + 4 + 3 * i]
+            way = a >> 4
+            parts.append(f"{names[a & 15] if (a & 15) < len(names) else a & 15} "
+                         f"{'HOLD' if not times else f'x{times}'}"
+                         f"{' fill at the end' if way == 1 else f' fill from bar {bar}' if way == 2 else ''}")
+        print("  arrangement: " + ", ".join(parts) + ", stop")
 
 
 def walk(blob, q, n):

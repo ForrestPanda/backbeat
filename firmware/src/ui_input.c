@@ -628,6 +628,8 @@ UI_SMALL static void ui_input(void)
         return;
     }
     if (drummer_on()) {
+        if (home == BT_HOLD && home_eat)
+            home = BT_NONE;                             /* (the HOME that unlocked a layer: not the mode's hold) */
         drummer_input(pressed, home);
         return;
     }

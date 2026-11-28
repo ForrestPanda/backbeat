@@ -328,6 +328,17 @@ UI_SMALL static void drummer_input(uint32_t pressed, uint32_t home)
             }
         }
     }
+    if (home == 2u) {                               /* BT_HOLD: arrangement mode on or off (2026-11-28, asked: "long press
+                                                     * home to enable arrangement, there should be some UI element that
+                                                     * indicates it is active"): ARR on LIVE's header while on */
+        uint32_t on = !arr_mode;
+        fm1_irq_off();
+        arr_mode_set(on);
+        fm1_irq_on();
+        ui_message(!on ? "ARRANGEMENT OFF" : sng_cur < 0 || sng_has_arr() ? "ARRANGEMENT ON" : "ON: NONE IN THIS SONG");
+        ui.force = 1;
+        return;
+    }
     if (home == 1u) {                               /* BT_TAP: LIVE (from SONGS and SECTIONS); on LIVE, the other layout */
         if (sng_view == DV_LIVE) {
             live_view ^= 1u;
@@ -516,7 +527,8 @@ UI_SMALL static void live_head(uint32_t playing, uint32_t beat, uint32_t beats, 
     uint32_t k, sig = studio_hash((uint32_t)song.g[G_BPM] * 7u + playing * 3u + beat * 131u + beats * 1009u +
                                   (ui.bpm_t != 0) * 104729u + (uint32_t)(sng_cur + 1) * 37u + (uint32_t)mclk_on() * 11u +
                                   lights * 15485863u + (uint32_t)batt_shown() * 7777u +
-                                  (usb.config && !usb.suspended) * 99991u + (uint32_t)sng_sec_tempo() * 4441u, songname);
+                                  (usb.config && !usb.suspended) * 99991u + (uint32_t)sng_sec_tempo() * 4441u +
+                                  (uint32_t)arr_mode * 7919u + (sng_has_arr() != 0u) * 2971u, songname);
     int32_t x, w, cw;
     if (!ui.force && sig == cache)
         return;
@@ -532,6 +544,20 @@ UI_SMALL static void live_head(uint32_t playing, uint32_t beat, uint32_t beats, 
         str_cpy(b, "keys: songs", 12);              /* (the white keys load the page's songs) */
     }
     cv_text(4, 22, &FONT_S, b, TE_G3);
+    if (arr_mode) {                                 /* arrangement mode (2026-11-28): ARR after the song's number, filled
+                                                     * when the song has one, framed when it has none (it loops) */
+        int32_t ax = 4 + text_w(&FONT_S, b) + 8, aw = text_w(&FONT_S, "ARR") + 6;
+        if (sng_has_arr()) {
+            cv_rect(ax, 21, aw, 17, TE_DRUM);
+            cv_text(ax + 3, 22, &FONT_S, "ARR", C_BLACK);
+        } else {
+            cv_rect(ax, 21, aw, 1, TE_G3);
+            cv_rect(ax, 37, aw, 1, TE_G3);
+            cv_rect(ax, 21, 1, 17, TE_G3);
+            cv_rect(ax + aw - 1, 21, 1, 17, TE_G3);
+            cv_text(ax + 3, 22, &FONT_S, "ARR", TE_G3);
+        }
+    }
     fmt_int(b, song.g[G_BPM]);
     cv_text(x, 2, &FONT_L, b, ui.bpm_t ? C_WHITE : TE_G4);
     cv_text(x - 28, 22, &FONT_S, mclk_on() ? "ext" : "bpm", sng_sec_tempo() && !mclk_on() ? C_AMB : TE_G3);   /* amber: the
@@ -556,12 +582,12 @@ static const char *const LB_WORD[4] = { "BAR", "FILL", "ENTRY", "BREAK" };   /* 
                                                    * break count their own bars, and say so) */
 #define LB_COLOUR(lb) ((lb) == LB_FILL ? TE_DRUM : (lb) ? C_WHITE : TE_G4)
 UI_SMALL static void live_big(uint32_t playing, const char *sec, uint32_t bar, uint32_t bars, uint32_t ci, uint32_t ci_n,
-                              uint32_t lb)
+                              uint32_t lb, const char *ap, const char *at)
 {
     static uint32_t cache;
     char b[24];
-    uint32_t k, sig = studio_hash(playing * 3u + bar * 17u + bars * 7919u + ci * 31u + lb * 193u +
-                                  ci_n * 37u + (sng_cur < 0) * lib_page() * 104729u, sec);
+    uint32_t k, sig = studio_hash(studio_hash(studio_hash(playing * 3u + bar * 17u + bars * 7919u + ci * 31u + lb * 193u +
+                                  ci_n * 37u + (sng_cur < 0) * lib_page() * 104729u, sec), ap), at);
     int32_t x;
     if (!ui.force && sig == cache)
         return;
@@ -574,8 +600,14 @@ UI_SMALL static void live_big(uint32_t playing, const char *sec, uint32_t bar, u
         cv_blit(0, 40);
         return;
     }
-    cut_name(b, sec[0] ? sec : "-", &FONT_L, 232);
+    k = ap[0] ? 8u + (uint32_t)(text_w(&FONT_S, ap) > text_w(&FONT_S, at) ? text_w(&FONT_S, ap) : text_w(&FONT_S, at)) : 0u;
+    cut_name(b, sec[0] ? sec : "-", &FONT_L, 232 - (int32_t)k);
     cv_text(4, 2, &FONT_L, b, playing ? C_WHITE : TE_G4);
+    if (ap[0]) {                                    /* the arrangement (2026-11-28): its entry, its times or HOLD, at
+                                                     * the name's right */
+        cv_text(236 - text_w(&FONT_S, ap), 2, &FONT_S, ap, TE_G4);
+        cv_text(236 - text_w(&FONT_S, at), 18, &FONT_S, at, at[0] == 'H' ? C_AMB : TE_G4);
+    }
     fmt_int(b, (int32_t)(ci ? ci : bar + 1u));      /* the bar of the section (the count-in: its count) */
     str_cpy(b + str_len(b), "/", 2);
     fmt_int(b + str_len(b), (int32_t)(ci ? ci_n : bars));
@@ -599,12 +631,12 @@ UI_SMALL static void live_big(uint32_t playing, const char *sec, uint32_t bar, u
 
 /* the section: its name big; the bar it is in with a progress ticked per bar; the count-in's beats */
 UI_SMALL static void live_main(uint32_t playing, const char *sec, uint32_t bar, uint32_t bars, uint32_t ci, uint32_t ci_n,
-                               uint32_t lb)
+                               uint32_t lb, const char *ap, const char *at)
 {
     static uint32_t cache;
     char b[24];
-    uint32_t k, sig = studio_hash(playing * 3u + bar * 17u + bars * 131u + ci * 7919u + ci_n * 31u + lb * 193u +
-                                  (sng_cur < 0) * lib_page() * 104729u, sec);
+    uint32_t k, sig = studio_hash(studio_hash(studio_hash(playing * 3u + bar * 17u + bars * 131u + ci * 7919u + ci_n * 31u +
+                                  lb * 193u + (sng_cur < 0) * lib_page() * 104729u, sec), ap), at);
     if (!ui.force && sig == cache)
         return;
     cache = sig;
@@ -635,6 +667,12 @@ UI_SMALL static void live_main(uint32_t playing, const char *sec, uint32_t bar, 
     } else {
         cv_text(4, 38, &FONT_S, "CUED: PLAY", TE_G3);
     }
+    if (ap[0] && !ci) {                             /* the arrangement (2026-11-28): its entry, then its times or HOLD,
+                                                     * at the line's right */
+        int32_t x = 236 - text_w(&FONT_S, at);
+        cv_text(x, 38, &FONT_S, at, at[0] == 'H' ? C_AMB : TE_G4);
+        cv_text(x - 8 - text_w(&FONT_S, ap), 38, &FONT_S, ap, TE_G4);
+    }
     cv_rect(4, 60, 232, 6, TE_G1);                  /* the progress through the pattern's bars */
     if (playing && bars)
         cv_rect(4, 60, (int32_t)(232u * (bar + 1u) / bars), 6, TE_DRUM);
@@ -646,7 +684,8 @@ UI_SMALL static void live_main(uint32_t playing, const char *sec, uint32_t bar, 
 /* what comes: the pedal's request, the fill, the ending (coloured); nothing: the section's meter and bars. One line
  * of 20 px at 124; with the bar big (big), 52 px at 164: the word, then the section coming in large letters; while
  * no section is coming, the beat lights of the bar's meter (tall) under the line */
-UI_SMALL static void live_state(uint32_t playing, const char *next, uint32_t big, uint32_t beat, uint32_t beats)
+UI_SMALL static void live_state(uint32_t playing, const char *next, uint32_t big, uint32_t beat, uint32_t beats,
+                                const char *go)
 {
     static uint32_t cache;
     char b[40], note[40];
@@ -657,6 +696,7 @@ UI_SMALL static void live_state(uint32_t playing, const char *next, uint32_t big
                                                    * next bar */
     uint32_t sig = studio_hash(playing + fill * 3u + hold * 7u + end * 11u + fill_arm * 13u + oct * 17u + pedal_fill_wait * 19u +
                                live_req_brk * 23u + midi_thru * 29u + big * (43u + beat * 131u + beats * 1009u), next);
+    sig = studio_hash(sig, go);
     sng_note(live_sec, b, sizeof b);                /* the section's note, else the song's (2026-11-02): its first line */
     if (!b[0])
         sng_note(-1, b, sizeof b);
@@ -696,6 +736,11 @@ UI_SMALL static void live_state(uint32_t playing, const char *next, uint32_t big
     } else if (fill_arm) {
         str_cpy(b, "FILL NEXT BAR", sizeof b);
         c = TE_DRUM;
+    } else if (go[0]) {                           /* the arrangement's entry held (2026-11-28): where the go (CC 29) leads */
+        str_cpy(b, "GO > ", 6);
+        str_cpy(b + 5, go, 13);
+        c = TE_G3;
+        np = 5;
     } else if (midi_thru == THRU_ONLY) {          /* SETUP > MIDI 2 > TRS TO USB: the pedal reaches only the USB */
         str_cpy(b, "BRIDGE: PEDAL TO USB", sizeof b);
     } else if (note[0]) {                         /* nothing announced: the note's first line, dim (OCT-: the whole) */
@@ -872,9 +917,41 @@ UI_SMALL static void live_foot(void)
     cv_blit(0, 216);
 }
 
+/* the arrangement's place for LIVE (2026-11-28; the ISR's state, taken with it off): ap "PART 4/7", the entry of the
+ * entries; at "2 OF 3", the time through of its times, or "HOLD"; go, a held entry with nothing cued: the next entry's
+ * section, or STOP (the state line's GO >). No arrangement, or none playing: all empty */
+UI_SMALL static void live_arr(char *ap, char *at, char *go)
+{
+    const uint8_t *e;
+    uint32_t n = sng_narr(), t;
+    ap[0] = at[0] = go[0] = 0;
+    if (!n || arr_pos < 0)
+        return;
+    e = sng_arr((uint32_t)arr_pos);
+    str_cpy(ap, "PART ", 6);
+    fmt_int(ap + 5, arr_pos + 1);
+    str_cpy(ap + str_len(ap), "/", 2);
+    fmt_int(ap + str_len(ap), (int32_t)n);
+    if (!e[1] && arr_last == 0xFFu) {
+        str_cpy(at, "HOLD", 5);
+        if (!sng_ui_next[0])
+            arr_next_name(go);
+        return;
+    }
+    t = arr_cyc == 0xFFu ? 1u : arr_cyc + 1u;       /* (before its first time through: its entry or break playing) */
+    if (e[1] && t > e[1])
+        t = e[1];
+    fmt_int(at, (int32_t)t);
+    str_cpy(at + str_len(at), " OF ", 5);
+    if (e[1])
+        fmt_int(at + str_len(at), e[1]);
+    else                                            /* (held, the go given: this time through is the last) */
+        fmt_int(at + str_len(at), (int32_t)arr_last + 1);
+}
+
 UI_SMALL static void live_draw(void)
 {
-    char songname[13], sec[13], next[13];
+    char songname[13], sec[13], next[13], ap[16], at[12], go[13];
     uint32_t playing = song.playing, p, m, beats, beat = 0xFFu, ci = 0, ci_n = 0, bar = 0, bars = 1, lb = LB_BAR;
     int32_t req = live_req;
     fm1_irq_off();                                  /* (the ISR writes them: taken whole) */
@@ -882,6 +959,7 @@ UI_SMALL static void live_draw(void)
     m = clk_meter;
     str_cpy(sec, sng_ui_name, sizeof sec);
     str_cpy(next, sng_ui_next, sizeof next);
+    live_arr(ap, at, go);
     if (ci_on && ci_pedal) {
         m = ci_meter;
         ci = (uint32_t)ci_beat + 1u;
@@ -898,14 +976,14 @@ UI_SMALL static void live_draw(void)
         lb = live_bar_now(&bar, &bars);             /* the section's, the fill bar's, the entry's or break's bars */
     if (live_view) {                                /* the beat big: no lights, no tiles */
         live_head(playing, beat, beats, songname, 0);
-        live_big(playing, live_sec >= 0 ? sec : "", bar, bars, ci, ci_n, lb);
-        live_state(playing, next, 1, beat, beats);
+        live_big(playing, live_sec >= 0 ? sec : "", bar, bars, ci, ci_n, lb, ap, at);
+        live_state(playing, next, 1, beat, beats, go);
         live_foot();
         return;
     }
     live_head(playing, beat, beats, songname, 1);
-    live_main(playing, live_sec >= 0 ? sec : "", bar, bars, ci, ci_n, lb);
-    live_state(playing, next, 0, beat, beats);
+    live_main(playing, live_sec >= 0 ? sec : "", bar, bars, ci, ci_n, lb, ap, at);
+    live_state(playing, next, 0, beat, beats, go);
     live_tiles(playing, req, 144);
     live_foot();
 }

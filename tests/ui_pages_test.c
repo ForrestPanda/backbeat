@@ -85,6 +85,12 @@ static int sng_sec_tempo(void) { return 0; }
 
 static uint32_t sng_outro(void) { return t_outro; }
 static int sng_pending(void) { return 0; }
+/* an arrangement (2026-11-28; arr_test.c plays them): t_narr entries, INTRO x1, VERSE x3, CHORUS held */
+static uint32_t t_narr;
+static const uint8_t t_arr[3][3] = {{0, 1, 0}, {1 | SNG_AT_FILLEND << 4, 3, 0}, {2 | SNG_AT_FILLBAR << 4, 0, 2}};
+static uint32_t sng_narr(void) { return sng_cur >= 0 && arr_mode ? t_narr : 0u; }
+static uint32_t sng_has_arr(void) { return sng_cur >= 0 ? t_narr : 0u; }
+static const uint8_t *sng_arr(uint32_t i) { return t_arr[i % 3u]; }
 static void sng_apply(uint32_t k) { sng_name(k, sng_ui_name); }
 static void sng_eb(uint32_t k, uint32_t brk) { (void)k; (void)brk; }
 static uint32_t sec_saves;
@@ -578,6 +584,18 @@ int main(int argc, char **argv)
             check(live_view == 1u && sng_view == DV_LIVE && settings_later, "LIVE: HOME: the beat big (to be saved)");
             ui.force = 1; frame(); ppm("live-big");             /* VERSE, bar 1/2 big (no beat beside it since 2026-11-09), NEXT CHORUS */
             sng_ui_next[0] = 0; ui.force = 1; frame(); ppm("live-big-nocue");   /* nothing coming: the beat lights */
+            {   /* the arrangement (2026-11-28): VERSE its 2nd time of 3; CHORUS held, GO > STOP on the state line */
+                uint32_t lv = live_view;
+                t_narr = 3; arr_mode = 1;                               /* (HOME held: the checks below the LIVE ones) */
+                arr_pos = 1; arr_cyc = 1; arr_last = 2;
+                ui.force = 1; frame(); ppm("live-big-arr");             /* ARR on the header, PART 2/3, 2 OF 3 */             /* PART 2/3, 2 OF 3 at the name's right */
+                live_view = 0; ui.force = 1; frame(); ppm("live-arr");  /* PART 2/3  2 OF 3 on the bar's line */
+                arr_pos = 2; arr_cyc = 4; arr_last = 0xFFu;
+                ui.force = 1; frame(); ppm("live-arr-hold");            /* HOLD amber, GO > STOP */
+                live_view = 1; ui.force = 1; frame(); ppm("live-big-arr-hold");
+                t_narr = 0; arr_pos = -1; arr_cyc = 0xFFu;
+                arr_mode = 0; live_view = lv;
+            }
             str_cpy(sng_ui_next, "CHORUS", sizeof sng_ui_next);
             check((keys_lit() >> key_of_white(1)) & 1u, "LIVE, the beat big: the keys still the sections");
             tap(B_SCL); frame(); tap(B_HOME); frame();
@@ -964,6 +982,21 @@ int main(int argc, char **argv)
         go_home(); frames(2);
     }
 
+    {   /* arrangement mode (2026-11-28): HOME held on LIVE turns it, the release no tap (the layout kept) */
+        uint32_t lv;
+        go_home(); frames(2);
+        lv = live_view; arr_mode = 0;
+        press(B_HOME); frames(50);
+        check(arr_mode == 1u && live_view == lv, "LIVE: HOME held 0.7 s: arrangement mode on (the layout kept)");
+        release(B_HOME); frames(2);
+        check(arr_mode == 1u && live_view == lv, "LIVE: HOME let go after the hold: no tap (the layout kept)");
+        ui.force = 1; frame(); ppm("live-arr-none");                    /* the mode on, the song without one: ARR framed */
+        press(B_HOME); frames(50); release(B_HOME); frames(2);
+        check(arr_mode == 0u && live_view == lv, "LIVE: HOME held again: arrangement mode off");
+        tap(B_HOME); frames(2);
+        check(live_view != lv, "LIVE: HOME tapped: the layout, as before");
+        tap(B_HOME); frames(2);
+    }
     /* ---- the drum screen */
     studio_open(SC_DRUM); ui.force = 1; frames(16);   /* (after SAVE: the knobs quiet, #39) */
     check(on_drum_page(), "the drum screen");

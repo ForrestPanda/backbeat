@@ -37,6 +37,13 @@
  *                 nothing else is announced, OCT- on LIVE the whole (ui_drummer.c notes_draw). The song's own note, the
  *                 same form, after the last section when the header's flags have bit 1 (SNG_H_NOTE). A firmware before
  *                 these refuses a song that has them (check 6); the same for a section's tempo.
+ *   arrangement   (the header's flags bit 2, SNG_H_ARR, since 2026-11-28) last, after the song's note: a byte, its entries
+ *                 1..SNG_ARR_MAX, then 3 bytes an entry: the section (bits 0..3) and the way into the next entry
+ *                 (bits 4..5, SNG_AT_*: plain at the section's end, its fill at the end, its fill from a bar), the
+ *                 times its pattern plays (1..255; 0: held, until the pedal's go, CC 29), the bar the fill starts on
+ *                 (1..: SNG_AT_FILLBAR's; else 0). The song played through (pedal.c arr_*): each entry's section its
+ *                 times, then the next, the last one's end the stop. A firmware before it reads the song without it
+ *                 (the bytes after the sections are not checked) and loops the sections as before
  * A section's meter is the bar the pedal counts while it plays (seq.c clk_meter): where a request lands, the fill
  * bar, the ending, the click and the count-in. (The first form, "SNG1", 10 or 14 bytes a step, never reached a
  * device: not read.)
@@ -60,6 +67,8 @@
 #define SNG_F_BPM 32u                            /* ..a tempo of its own (a byte before the note; 2026-11-07) */
 #define SNG_H_SWING8 1u                          /* the header's flags: the swing moves the 8ths, not the section's steps */
 #define SNG_H_NOTE 2u                            /* ..a note of the song's after the last section (2026-11-02) */
+#define SNG_H_ARR 4u                             /* ..an arrangement, last (2026-11-28) */
+#define SNG_ARR_MAX 32u                          /* its entries, at most */
 
 typedef struct {
     const uint8_t *xip;                          /* the packed song: flash (XIP), or a RAM blob on the host */
@@ -68,6 +77,8 @@ typedef struct {
     uint8_t kit, swing, swing8, drlvl, drrev, nsec, pend;   /* swing8: SNG_H_SWING8; pend: tempo and kit wait for the next section */
     uint8_t secbpm;                              /* the tempo heard is the section's own (SNG_F_BPM): bpm holds the song's
                                                   * meanwhile, as the knob left it (sng_tempo) */
+    uint16_t arr;                                /* the arrangement's offset (its count byte), 0 none */
+    uint8_t narr;                                /* its entries */
 } sng_t;
 static sng_t sng;
 
@@ -145,9 +156,32 @@ UI_SMALL static int sng_check(const uint8_t *b, uint32_t n, sng_t *out)
             return 6;
         pos = end;
     }
-    if ((b[23] & SNG_H_NOTE) && (pos >= n || !b[pos] || pos + 1u + b[pos] > n))   /* the song's note after the sections */
-        return 8;
+    if (b[23] & SNG_H_NOTE) {                    /* the song's note after the sections */
+        if (pos >= n || !b[pos] || pos + 1u + b[pos] > n)
+            return 8;
+        pos += 1u + b[pos];
+    }
+    if (b[23] & SNG_H_ARR) {                     /* the arrangement, last (2026-11-28): every entry a section the song
+                                                  * has, a way known, a fill's bar from 1 */
+        uint32_t c = pos < n ? b[pos] : 0u;
+        if (!c || c > SNG_ARR_MAX || pos + 1u + 3u * c > n)
+            return 9;
+        for (k = 0; k < c; k++) {
+            const uint8_t *e = b + pos + 1u + 3u * k;
+            if ((e[0] & 15u) >= out->nsec || (e[0] >> 4) > SNG_AT_FILLBAR || ((e[0] >> 4) == SNG_AT_FILLBAR && !e[2]))
+                return 9;
+        }
+        out->arr = (uint16_t)pos;
+        out->narr = (uint8_t)c;
+    }
     return 0;
+}
+static uint32_t sng_narr(void) { return sng_cur >= 0 && arr_mode ? sng.narr : 0u; }   /* the arrangement's entries
+                                                  * played (arrangement mode: seq.c arr_mode), 0 none */
+static uint32_t sng_has_arr(void) { return sng_cur >= 0 ? sng.narr : 0u; }   /* ..the song's, the mode aside */
+static const uint8_t *sng_arr(uint32_t i)        /* entry i (< sng_narr): section | way << 4, times, the fill's bar */
+{
+    return sng.xip + sng.arr + 1u + 3u * (i % SNG_ARR_MAX);
 }
 
 static const uint8_t *sng_sec(uint32_t k) { return sng.xip + sng.off[k % SNG_SECTIONS]; }
@@ -593,12 +627,15 @@ UI_SMALL static uint32_t sng_pack_section(uint32_t k, uint8_t *out, uint32_t roo
                 out[at + o] = (uint8_t)clamp(song.g[G_BPM], 40, 240);
         }
     }
-    if (sng.xip[23] & SNG_H_NOTE) {              /* the song's note after the sections, as it is (2026-11-02) */
+    {                                            /* the song's note after the sections (2026-11-02) and its arrangement
+                                                  * (2026-11-28), as they are */
         const uint8_t *s = sng_sec(sng.nsec - 1u), *q = s + sng_u16(s + 16);
-        if (n + 1u + q[0] > room)
+        uint32_t len = sng.narr ? (uint32_t)(sng.xip + sng.arr + 1u + 3u * sng.narr - q) :
+                       (sng.xip[23] & SNG_H_NOTE) ? 1u + q[0] : 0u;
+        if (n + len > room)
             return 0;
-        memcpy(out + n, q, 1u + q[0]);
-        n += 1u + q[0];
+        memcpy(out + n, q, len);
+        n += len;
     }
     return n;
 }
@@ -654,7 +691,7 @@ UI_SMALL static void sng_img_rev(uint8_t *b, uint32_t i, uint32_t j)   /* b[i..j
         b[--j] = t;
     }
 }
-UI_SMALL static uint32_t sng_image_edit(uint8_t *b, uint32_t n, uint32_t room, uint32_t op, uint32_t k, uint32_t *at)
+UI_SMALL static uint32_t sng_image_sec(uint8_t *b, uint32_t n, uint32_t room, uint32_t op, uint32_t k, uint32_t *at)
 {
     uint32_t nsec = b[22], off, size, i;
     if (room > SNG_MAX)
@@ -706,6 +743,52 @@ UI_SMALL static uint32_t sng_image_edit(uint8_t *b, uint32_t n, uint32_t room, u
     default:
         return 0;
     }
+}
+/* the arrangement's offset in an image (its count byte, after the song's note), 0: none */
+UI_SMALL static uint32_t sng_img_arr(const uint8_t *b)
+{
+    uint32_t pos;
+    if (!(b[23] & SNG_H_ARR))
+        return 0;
+    pos = sng_img_off(b, b[22]);
+    if (b[23] & SNG_H_NOTE)
+        pos += 1u + b[pos];
+    return pos;
+}
+/* the arrangement of an image of n bytes after op on section k (sng_image_sec, done): its entries name the sections
+ * where they are now. Copied: the ones after k move up (the copy is no entry's). Taken out: k's entries go, the ones
+ * after it move down, none left: no arrangement. Moved: k and its neighbour swap. The new size */
+UI_SMALL static uint32_t sng_img_arr_edit(uint8_t *b, uint32_t n, uint32_t op, uint32_t k)
+{
+    uint32_t a = sng_img_arr(b), c, i, w = 0;
+    if (!a)
+        return n;
+    c = b[a];
+    for (i = 0; i < c; i++) {
+        const uint8_t *e = b + a + 1u + 3u * i;
+        uint32_t s = e[0] & 15u, rep = e[1], fb = e[2], way = e[0] & 0xF0u;
+        if (op == SE_DEL && s == k)
+            continue;
+        if ((op == SE_DUP && s > k) || (op == SE_LEFT && s + 1u == k) || (op == SE_RIGHT && s == k))
+            s++;
+        else if ((op == SE_DEL && s > k) || (op == SE_LEFT && s == k) || (op == SE_RIGHT && s == k + 1u))
+            s--;
+        b[a + 1u + 3u * w] = (uint8_t)(way | s);
+        b[a + 2u + 3u * w] = (uint8_t)rep;
+        b[a + 3u + 3u * w] = (uint8_t)fb;
+        w++;
+    }
+    if (!w) {                                    /* (every entry the section taken out: the song loops again) */
+        b[23] &= (uint8_t)~SNG_H_ARR;
+        return a;
+    }
+    b[a] = (uint8_t)w;
+    return n - 3u * (c - w);
+}
+UI_SMALL static uint32_t sng_image_edit(uint8_t *b, uint32_t n, uint32_t room, uint32_t op, uint32_t k, uint32_t *at)
+{
+    uint32_t m = sng_image_sec(b, n, room, op, k, at);
+    return m && op != SE_OUTRO ? sng_img_arr_edit(b, m, op, k) : m;
 }
 /* a new song for slot (SONGS, an empty slot, EDIT tapped): "SONG n", the header as the knobs stand, one section
  * PART 1 of the drum track's pattern (the meter playing). The bytes, 0: no room */
@@ -779,10 +862,13 @@ UI_SMALL static int sng_load(uint32_t slot)
             sng_ui_song[i] = (char)p[4 + i];
         sng_ui_song[i] = 0;
     }
-    if (!song.playing) {                         /* cued: its tempo and kit now, its first section in the drum track */
+    arr_reset();                                 /* (its arrangement, if any, from its first entry) */
+    if (!song.playing) {                         /* cued: its tempo and kit now, its first section in the drum track
+                                                  * (the arrangement's first entry's, 2026-11-28) */
+        uint32_t first = sng_narr() ? sng_arr(0)[0] & 15u : 0u;
         sng_globals();
-        sng_apply(0);
-        live_sec = 0;
+        sng_apply(first);
+        live_sec = (int8_t)first;
     } else {
         sng.pend = 1;                            /* with the next section, on the bar */
     }

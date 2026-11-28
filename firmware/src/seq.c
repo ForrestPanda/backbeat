@@ -866,6 +866,22 @@ static volatile uint8_t pedal_end_eb;              /* the ending's outro landed 
                                                     * at the entry's end (2026-10-28: taken at the landing, a 1-bar outro
                                                     * stopped as its entry ended, its pattern unheard) */
 static volatile uint8_t live_req_brk;              /* live_req comes in through its break (CC 28), not its entry */
+/* fm1-drummer (pedal.c arr_*, 2026-11-28): a song's arrangement played through (sng.c): its entries in order, each
+ * its section's pattern its times (or held until the pedal's go, CC 29), then the way into the next */
+static volatile uint8_t arr_mode;                  /* arrangement mode (2026-11-28, asked: "a mode playing"): 0 LIVE, the
+                                                    * sections loop until the pedal says otherwise (the arrangement
+                                                    * ignored, CC 29 the next section); 1 the song's arrangement played
+                                                    * through. HOME held on the song screens turns it (ui_drummer.c);
+                                                    * LIVE at power-on, not kept */
+static volatile int8_t arr_pos = -1;               /* the entry playing, -1 none (stopped, or a section not in the order) */
+static volatile uint8_t arr_cyc = 0xFFu;           /* the entry's pattern cycles begun, less one (0xFF: none yet) */
+static volatile uint8_t arr_last = 0xFFu;          /* the cycle that is its last (0xFF: held, until the go) */
+static volatile uint8_t arr_cued;                  /* its last cycle's change cued (the next entry, or the stop) */
+static volatile uint8_t arr_same;                  /* the next entry is the section playing: taken at the next cycle */
+enum { SNG_AT_PLAIN, SNG_AT_FILLEND, SNG_AT_FILLBAR };   /* an entry's way into the next one (sng.c) */
+static void arr_reset(void);
+static void arr_bar(int32_t landed);               /* live_block, each bar line: a section landed (-1 none) */
+static void arr_mode_set(uint32_t on);             /* the mode turned (the UI, with the IRQ off) */
 /* fm1-drummer (sng.c): a song loaded from flash: its sections are what live_req names */
 #define SNG_SLOTS 16u                              /* the user's songs, in flash (8 until 2026-10-14) */
 #define SNG_FAC0 SNG_SLOTS                         /* songs 16..31: the factory grooves, read-only in the firmware image
@@ -889,6 +905,10 @@ static uint32_t sng_bars(uint32_t k);              /* the bars section k takes *
 static uint32_t sng_meter(uint32_t k);             /* section k's meter (clk_meter's form) */
 static uint32_t sng_outro(void);                   /* the section flagged as the outro, 0xFF = none */
 static int sng_pending(void);                      /* a song loaded while playing waits for its first section */
+static uint32_t sng_narr(void);                    /* the arrangement's entries played (its mode on), 0 none
+                                                    * (2026-11-28) */
+static uint32_t sng_has_arr(void);                 /* the song's arrangement's entries, the mode aside */
+static const uint8_t *sng_arr(uint32_t i);         /* its entry i: section | way << 4, times (0 held), the fill's bar */
 static void sng_name(uint32_t k, char *out);
 static void sng_note(int32_t k, char *d, uint32_t n);   /* (2026-11-02: the notes, sng.c) */       /* section k's name (12 + 1 chars) */
 static uint32_t sng_sec_bpm(uint32_t k);           /* section k's own tempo, 0 none (2026-11-07, sng.c) */
@@ -1228,6 +1248,7 @@ static __attribute__((noinline)) void live_block(void)   /* once a block while p
 {
     uint32_t fill_over = 0, eb_over, started = live_bar == 0xFFFFFFFFu;   /* (started: the transport's first bar, from
                                                      * stopped; a landing or a fill's restart sets live_bar itself) */
+    int32_t landed = -1;                            /* the section that landed on this bar line (the arrangement's) */
     if (!clk_new_bar(&live_bar))                    /* a new bar (in the section's meter) */
         return;
     eb_over = eb_bars && live_bar >= eb_bars;       /* the entry or break played: the pattern from its top (below) */
@@ -1276,6 +1297,7 @@ static __attribute__((noinline)) void live_block(void)   /* once a block while p
                                                      * playing asked for again) */
         live_req = -1;
         live_req_brk = 0;
+        landed = (int32_t)s;
         {                                           /* (the UI asked for a section it checked: no hash here) */
             sng_apply(s);                           /* (fm1-drummer: the song's section, named by it) */
             live_sec = (int8_t)s;
@@ -1312,6 +1334,8 @@ static __attribute__((noinline)) void live_block(void)   /* once a block while p
             pedal_end_req = 0;
         }
     }
+    arr_bar(landed >= 0 ? landed : started ? live_sec : -1);   /* the arrangement: its count, the next entry cued
+                                                     * (a start with no section asked for: the one loaded) */
 }
 static int mclk_on(void);                          /* (below: the MIDI clock drives the sequencer) */
 #include "pedal.c"                                 /* fm1-drummer: a pedalboard's CC / PC -> sections, transport */
@@ -1377,6 +1401,7 @@ static void seq_stop(void)
     eb_len = 0;
     eb_bars = 0;
     sng_ui_next[0] = 0;
+    arr_reset();                                    /* (the arrangement: from its top at the next start) */
 #endif
     song.playing = 0;
     for (i = 0; i < NTRK; i++) {
@@ -1954,8 +1979,8 @@ static void events_block(uint32_t n)
             continue;
         }
 #if FELUCCA_DRUMMER
-        if ((st == 0xC0u || (st == 0xB0u && d1 >= PEDAL_CC_SECTION && d1 <= PEDAL_CC_BREAK)) &&
-            pedal_listens(ch)) {                      /* the pedalboard's channel: its CCs (20..28) and PC (a song)
+        if ((st == 0xC0u || (st == 0xB0u && d1 >= PEDAL_CC_SECTION && d1 <= PEDAL_CC_GO)) &&
+            pedal_listens(ch)) {                      /* the pedalboard's channel: its CCs (20..29) and PC (a song)
                                                        * go to pedal.c before any track or CC map sees them; the
                                                        * other CCs (sustain, learned ones) pass as usual */
             pedal_msg(st, ch, d1, d2);

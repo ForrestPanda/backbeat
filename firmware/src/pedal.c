@@ -51,6 +51,9 @@
  *   CC 24      next section (empty ones skipped, wraps), as CC 20; stopped: the first one
  *   CC 25      previous section; stopped: the last one
  *   CC 26      tap tempo
+ *   CC 29      the go (2026-11-28): a song with an arrangement (sng.c, arr_* below) moves on to its next entry at the
+ *              section's end, held or not, its way into it as written; stopped: the arrangement from its top. A song
+ *              without one: as CC 24
  *
  * The count-in (pedal.count, a setting kept with the channel: 0 off, 1 or 2 bars): a section asked for
  * while stopped first clicks that many bars at the tempo (the metronome's voice, the first beat of each
@@ -78,6 +81,7 @@
 #define PEDAL_CC_TAP     26u
 #define PEDAL_CC_SECTION_NOW 27u
 #define PEDAL_CC_BREAK   28u
+#define PEDAL_CC_GO      29u
 #define PEDAL_CH_OMNI    17u
 #ifndef PEDAL_CH_DEFAULT
 #define PEDAL_CH_DEFAULT 16u
@@ -320,6 +324,188 @@ static void pedal_ending(uint32_t s)
     }
 }
 
+/* ---- the arrangement (asked 2026-11-28: "specify section repetition counts and section transitions, with the added
+ * option of waiting for a transition request ... for long running improvisations, solos"). A song's order of entries
+ * (sng.c SNG_H_ARR), each a section, its times (0: held) and its way into the next. The entry's last time through
+ * (its count, or the cycle a go asked for) cues the next entry as CC 20 does, at the section's end, and its fill as the
+ * way says: at the end (CC 21 value 2: its fill bar after its last bar; none of its own: fill mode in its last bar),
+ * or from bar b (the fill starts on that bar line; a fill bar of more bars than are left runs past the end); the
+ * change then lands after the fill, as CC 21 with CC 20. The last entry's end is the stop. The pedal keeps every
+ * meaning: a section asked for (CC 20, 27, 24, 25, 28) lands as it does, and the arrangement follows from there (the
+ * entry naming it next after the one playing, wrapping; none: the arrangement waits, -1); an ending (CC 22) or a
+ * section cued by the pedal takes the place of the entry's own change. A fill already asked for is the way out (no
+ * second fill). */
+static void arr_reset(void)
+{
+    arr_pos = -1;
+    arr_cyc = 0xFFu;
+    arr_last = 0xFFu;
+    arr_cued = 0;
+    arr_same = 0;
+}
+static void arr_set(uint32_t j)                   /* entry j plays: its cycles from the next cycle start */
+{
+    uint32_t rep = sng_arr(j)[1];
+    arr_pos = (int8_t)j;
+    arr_cyc = 0xFFu;
+    arr_last = (uint8_t)(rep ? rep - 1u : 0xFFu);
+    arr_cued = 0;
+    arr_same = 0;
+}
+static void arr_land(uint32_t s)                  /* section s landed: the entry naming it next after the one playing */
+{
+    uint32_t n = sng_narr(), i;
+    for (i = 1; i <= n; i++) {
+        uint32_t j = (uint32_t)((int32_t)arr_pos + (int32_t)i + (int32_t)n) % n;
+        if ((sng_arr(j)[0] & 15u) == s) {
+            arr_set(j);
+            return;
+        }
+    }
+    arr_reset();
+}
+static void arr_next_name(char *b)                /* the screen's word for what comes next: the next entry's section, STOP */
+{
+    if ((uint32_t)arr_pos + 1u < sng_narr())
+        pedal_name(sng_arr((uint32_t)arr_pos + 1u)[0] & 15u, b);
+    else
+        str_cpy(b, "STOP", 13);
+}
+/* the entry's last cycle (mid: a go in the middle of it; else at its first bar line): its fill armed, the next entry
+ * cued or the stop. A fill from a bar the cycle is past (or in, for a go): the next cycle is the last instead */
+static void arr_final(uint32_t mid)
+{
+    const uint8_t *e = sng_arr((uint32_t)arr_pos);
+    uint32_t n = live_sec_bars(), bar = live_bar == 0xFFFFFFFFu ? 0u : live_bar, c = bar % n, way = e[0] >> 4,
+             f = 0xFFu;
+    if (pedal_fill || pedal_fill_wait)
+        way = SNG_AT_PLAIN;                       /* (a fill asked for already: it is the way out) */
+    if (way == SNG_AT_FILLEND && !fb_bars)
+        f = n - 1u;                               /* (no fill bar of its own: fill mode in its last bar) */
+    else if (way == SNG_AT_FILLBAR)
+        f = e[2] - 1u < n ? e[2] - 1u : n - 1u;
+    if (f != 0xFFu && (c > f || (mid && c == f))) {
+        char b[13];
+        arr_last = (uint8_t)(arr_cyc + 1u);       /* too late for its fill: the next time through */
+        arr_next_name(b);
+        str_cpy(sng_ui_next, b, sizeof sng_ui_next);
+        return;
+    }
+    if (way == SNG_AT_FILLEND && fb_bars) {
+        pedal_fill_req(PF_END);                   /* its fill bar after its last bar */
+    } else if (f == c) {                          /* the fill from this bar line (the cycle's first bar): as live_block
+                                                   * starts a fill waiting for it */
+        pedal_fill = 1;
+        pedal_fill_bars = (uint8_t)fill_bars_from(bar);
+        pedal_fill_at = clk_abs() - BEAT_U;
+    } else if (f != 0xFFu) {
+        pedal_fill_wait = (uint8_t)(f - c);       /* (live_block counts the bar lines down to it) */
+    }
+    arr_cued = 1;
+    if ((uint32_t)arr_pos + 1u < sng_narr()) {
+        uint32_t s = sng_arr((uint32_t)arr_pos + 1u)[0] & 15u;
+        if ((int32_t)s == live_sec) {             /* the same section again: no landing, the entry taken at the next
+                                                   * cycle start (after the fill) */
+            char b[13];
+            arr_same = 1;
+            arr_next_name(b);
+            str_cpy(sng_ui_next, b, sizeof sng_ui_next);
+        } else {
+            pedal_section(s, PS_END);             /* (a fill armed: on the bar after it) */
+        }
+    } else {                                      /* the last entry: its end is the stop (a fill: at the fill's end) */
+        pedal_say(PU_ENDING, "");
+        str_cpy(sng_ui_next, "STOP", sizeof sng_ui_next);
+        pedal_at_end = (uint8_t)(!pedal_fill && !pedal_fill_wait);
+        pedal_end_bars = (bar / n + 1u) * n;
+    }
+}
+/* live_block, each bar line (after a landing, the ending, a fill's end): a section landed (landed >= 0: the entry
+ * naming it), the cycles of the entry counted at its pattern's top (an entry or break playing, or a fill crossing
+ * the top: not yet), and the last one's change cued */
+static void arr_bar(int32_t landed)
+{
+    if (!sng_narr())
+        return;
+    if (landed >= 0)
+        arr_land((uint32_t)landed);
+    if (arr_pos < 0 || eb_bars || pedal_fill || live_bar % live_sec_bars())
+        return;
+    if (arr_same) {
+        if (pedal_fill_wait)
+            return;
+        arr_set((uint32_t)arr_pos + 1u);          /* the next entry, its section playing on */
+        sng_ui_next[0] = 0;
+    } else if (arr_cued) {
+        return;
+    }
+    if (arr_cyc != 0xFEu)
+        arr_cyc++;                                /* (0xFF: the first) */
+    if (arr_cyc == arr_last && arr_last != 0xFFu && live_req < 0 && !pedal_end_req && !pedal_end_bars)
+        arr_final(0);
+}
+/* arrangement mode turned (HOME held, ui_drummer.c; the IRQ off). On: the arrangement from the section playing (its
+ * entry, counted from its pattern's next top), or stopped, its first entry's section cued. Off: LIVE, what the
+ * arrangement cued (the next entry, the stop) dropped; a fill it armed plays */
+static void arr_mode_set(uint32_t on)
+{
+    if (!on) {
+        if (arr_cued && !arr_same && live_req >= 0) {
+            live_req = -1;                        /* (its cue: the section playing goes on looping) */
+            pedal_at_end = 0;
+            sng_ui_next[0] = 0;
+        } else if (arr_cued && !arr_same && pedal_end_bars && !pedal_end_req) {
+            pedal_end_bars = 0;                   /* (its stop, the last entry's) */
+            pedal_at_end = 0;
+            sng_ui_next[0] = 0;
+        }
+        if (arr_same)
+            sng_ui_next[0] = 0;
+        arr_mode = 0;
+        arr_reset();
+        return;
+    }
+    arr_mode = 1;
+    arr_reset();
+    if (!sng_narr())
+        return;
+    if (song.playing) {
+        if (live_sec >= 0 && live_req < 0)
+            arr_land((uint32_t)live_sec);
+    } else if (live_req < 0 && !ci_pedal) {
+        uint32_t f = sng_arr(0)[0] & 15u;
+        if ((int32_t)f != live_sec) {
+            sng_apply(f);                         /* (stopped: the main loop's, as sng_load) */
+            live_sec = (int8_t)f;
+        }
+    }
+}
+/* CC 29, the go (2026-11-28): the entry playing ends at its section's end, held or not (its fill as its way says),
+ * then the next entry. An entry or break playing: its pattern once, then on. Stopped: the arrangement from its first
+ * entry (the count-in first, if set). A song with no arrangement: CC 24's next section */
+static void pedal_go(void)
+{
+    if (!sng_narr()) {
+        pedal_step(1, PS_END);
+        return;
+    }
+    if (!song.playing || arr_pos < 0) {
+        if (!song.playing)
+            arr_reset();
+        if (live_req < 0 || !song.playing)
+            pedal_section(sng_arr(0)[0] & 15u, PS_END);
+        return;
+    }
+    if (arr_cued || live_req >= 0 || pedal_end_req || pedal_end_bars)
+        return;                                   /* (its change cued already, the pedal's own, an ending) */
+    if (eb_bars || arr_cyc == 0xFFu) {
+        arr_last = 0;                             /* its pattern once (counted at its top), then on */
+        return;
+    }
+    arr_last = arr_cyc;
+    arr_final(1);
+}
+
 static void pedal_tap(void)                       /* the beat from the last taps, on the sample clock */
 {
     uint32_t now = pedal.clock, i, n, sum = 0;
@@ -336,7 +522,7 @@ static void pedal_tap(void)                       /* the beat from the last taps
         song.g[G_BPM] = (int16_t)clamp((int32_t)((60u * FS * n + sum / 2u) / sum), 40, 240);
 }
 
-/* a pedal's control change (CC 20..28, value d2): from the MIDI in queue, or the song screen's keys (ui_drummer.c,
+/* a pedal's control change (CC 20..29, value d2): from the MIDI in queue, or the song screen's keys (ui_drummer.c,
  * with the IRQ off) */
 static void pedal_cc(uint32_t d1, uint32_t d2)
 {
@@ -351,6 +537,7 @@ static void pedal_cc(uint32_t d1, uint32_t d2)
     case PEDAL_CC_PREV:            pedal_step(-1, PS_END); break;
     case PEDAL_CC_TAP:             pedal_tap(); break;
     case PEDAL_CC_BREAK:           pedal_break(d2); break;
+    case PEDAL_CC_GO:              pedal_go(); break;
     default: break;
     }
 }
