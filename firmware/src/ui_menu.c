@@ -15,7 +15,7 @@
 #endif
 enum { MI_PCH, MI_PCOUNT, MI_AUTO, MI_LEARN, MI_LCLEAR, MI_COLOR, MI_ZOOM, MI_LIGHTS, MI_KEYS, MI_NOTES, MI_LOWCUT,
        MI_USB, MI_SERIAL, MI_PANEL, MI_ABOUT, MI_HUMAN, MI_CLOCK, MI_LOAD, MI_WORST, MI_LATE, MI_VOICES,
-       MI_THRU, MI_SCROFF, MI_CLKOUT, MI_KPAN, MI_N };
+       MI_THRU, MI_SCROFF, MI_CLKOUT, MI_KPAN, MI_CLKBPM, MI_CLKTRIM, MI_N };
 enum { RK_MI, RK_G, RK_P };                        /* a row: a setting (MI_*), song.g[id], TDRUM->p[id] */
 typedef struct { const char *name; uint8_t kind, id; } mrow_t;
 static const mrow_t MROW[] = {
@@ -25,6 +25,9 @@ static const mrow_t MROW[] = {
     {"MIDI LEARN", RK_MI, MI_LEARN}, {"MIDI LEARN CLEAR", RK_MI, MI_LCLEAR}, {"TRS TO USB", RK_MI, MI_THRU},
     {"MIDI CLOCK OUT", RK_MI, MI_CLKOUT},        /* (2026-10-30: the clock and START / STOP out on USB, seq.c clkout_block) */
     {"TEMPO", RK_G, G_BPM}, {"CLICK", RK_G, G_CLOCK}, {"TUNE", RK_G, G_TUNE},
+    {"MIDI CLOCK TEMPO", RK_MI, MI_CLKBPM},      /* CLOCK (2026-11-28): EVERY PULSE, or WHOLE BPM on the FM-1's time,
+                                                  * and its trim for the master's own drums (seq.c mclk_whole, mclk_trim) */
+    {"WHOLE BPM TRIM", RK_MI, MI_CLKTRIM},
     {"SWING", RK_G, G_SWING}, {"HUMANIZE", RK_MI, MI_HUMAN},
     {"LEVEL", RK_G, G_DRLVL}, {"REVERB", RK_G, G_DRREV}, {"DELAY", RK_G, G_DRDLY}, {"PAN", RK_P, P_PAN},
     {"KIT PAN", RK_MI, MI_KPAN},                 /* DRUMS 2 (2026-11-02: the lanes' own pans, drums.c drum_kpan; its own
@@ -41,15 +44,15 @@ static const mrow_t MROW[] = {
                                                                               * 2026-10-27) */
 };
 #define MI_COUNT (sizeof MROW / sizeof MROW[0])
-enum { MS_PEDAL, MS_MIDI, MS_LEARN, MS_TEMPO, MS_FEEL, MS_DRUMS, MS_DRUMS2, MS_MASTER, MS_TEX, MS_TEX2, MS_SCREEN,
+enum { MS_PEDAL, MS_MIDI, MS_LEARN, MS_TEMPO, MS_CLOCK, MS_FEEL, MS_DRUMS, MS_DRUMS2, MS_MASTER, MS_TEX, MS_TEX2, MS_SCREEN,
        MS_LIGHTS, MS_AUDIO, MS_LOAD, MS_SYSTEM, MS_COUNT };
-static const char *const MS_NAME[MS_COUNT] = {"PEDAL", "MIDI", "MIDI 2", "TEMPO", "FEEL", "DRUMS", "DRUMS 2", "MASTER",
+static const char *const MS_NAME[MS_COUNT] = {"PEDAL", "MIDI", "MIDI 2", "TEMPO", "CLOCK", "FEEL", "DRUMS", "DRUMS 2", "MASTER",
                                               "TEXTURE", "TEXTURE 2", "SCREEN", "LIGHTS", "AUDIO", "LOAD",
                                               "SYSTEM"};
-static const uint8_t MS_FIRST[MS_COUNT + 1] = {0, 4, 8, 12, 15, 17, 21, 22, 26, 30, 33, 36, 39, 42, 46,
+static const uint8_t MS_FIRST[MS_COUNT + 1] = {0, 4, 8, 12, 15, 17, 19, 23, 24, 28, 32, 35, 38, 41, 44, 48,
                                                 MI_COUNT};   /* rows of
                                                                                                           * each */
-_Static_assert(MI_COUNT == 48, "MS_FIRST follows MROW");
+_Static_assert(MI_COUNT == 50, "MS_FIRST follows MROW");
 static const char *const LIGHTS_NAME[LIGHTS_N] = {"OFF", "LOW", "MID", "HIGH"};   /* every button lit, the labels readable */
 static const char *const KEYS_NAME[KEYS_N] = {"OFF", "C KEYS", "WHITE KEYS", "ALL KEYS"};      /* keys lit too, at the LIGHTS level */
 static const char *const SCR_NAME[SCR_N] = {"NEVER", "1 MIN", "5 MIN", "15 MIN"};   /* stopped, untouched that long */
@@ -153,6 +156,16 @@ static const char *mi_value(uint32_t i, uint16_t *c)
                                                        * ONLY: out over USB, and the FM-1 leaves them alone */
         *c = midi_thru ? C_HI : C_DIM;
         return midi_thru == THRU_ONLY ? "BRIDGE ONLY" : midi_thru ? "ON" : "OFF";
+    case MI_CLKBPM:                                   /* a MIDI clock followed pulse by pulse, or at its whole BPM (seq.c) */
+        *c = song.g[G_SYNC] && mclk_whole ? C_HI : C_DIM;
+        return mclk_whole ? "WHOLE BPM" : "EVERY PULSE";
+    case MI_CLKTRIM:                                  /* ppm: the master's drums fast (+) or slow (-) of their tempo */
+        *c = song.g[G_SYNC] && mclk_whole && mclk_trim ? C_HI : C_DIM;
+        b[0] = mclk_trim > 0 ? '+' : 0;
+        b[1] = 0;
+        fmt_int(b + str_len(b), mclk_trim);
+        str_cpy(b + str_len(b), " PPM", sizeof b - str_len(b));
+        return b;
     case MI_CLKOUT:                                   /* the MIDI clock and START / STOP out on USB (seq.c clkout_block) */
         *c = midi_clkout ? C_HI : C_DIM;
         return midi_clkout ? "ON" : "OFF";
@@ -393,6 +406,14 @@ UI_SMALL static void mi_set(uint32_t i, int32_t s)
         break;
     case MI_NOTES:
         lights_notes = (uint8_t)(s > 0 ? 1u : s < 0 ? 0u : !lights_notes);
+        break;
+    case MI_CLKBPM:                                    /* right WHOLE BPM, left EVERY PULSE; OCT+ toggles (kept with the
+                                                        * settings: the MIDI part) */
+        mclk_whole = (uint8_t)(s > 0 ? 1u : s < 0 ? 0u : !mclk_whole);
+        break;
+    case MI_CLKTRIM:                                   /* 1 ppm a detent, faster turned fast; OCT+ back to 0 (kept with
+                                                        * the settings: the MIDI part) */
+        mclk_trim = (int16_t)(s ? clamp(mclk_trim + accel(EN_K1 + mi_row(i), s, 2 * MCLK_TRIM_MAX), -MCLK_TRIM_MAX, MCLK_TRIM_MAX) : 0);
         break;
     case MI_CLKOUT:                                    /* OFF / ON (kept with the settings: the MIDI part) */
         midi_clkout = (uint8_t)(s > 0 ? 1u : s < 0 ? 0u : !midi_clkout);

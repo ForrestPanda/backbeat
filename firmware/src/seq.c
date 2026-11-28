@@ -1704,7 +1704,22 @@ static struct {
     uint8_t alive;               /* pulses are coming (from the SYNC source) */
     uint8_t nb, bi;              /* the last beats' lengths (bdt[], up to MCLK_NB, bi the next) */
     uint16_t bdt[MCLK_NB];
+    uint16_t bpm;                /* the master's tempo to the whole BPM, from the clock alone (0: none measured yet) */
 } mclk;
+
+/* SETUP > TEMPO > MIDI CLOCK TEMPO = WHOLE BPM (2026-11-28): START, STOP and the tempo from the clock, the tempo
+ * rounded to the whole BPM and played on the FM-1's own time, not pulse by pulse. For a master whose clock out does
+ * not keep time with its own audio: the Ampero's runs 87 ppm slow at 100 and about 181 at 94 against its drums and
+ * looper (measured 2026-11-28, design.md, "Open questions"), and a follower of the pulses falls behind them, 5 to 10 ms
+ * a minute. Played at the whole BPM, only the two devices' audio clocks differ. The FM-1's own runs fast (44119.8 Hz,
+ * +450 ppm on the first unit, fm1-midi-bridge/docs/hardware.md): taken off here, in tenths of a ppm. */
+static uint8_t mclk_whole;
+#define FM1_RATE_PPM10 4498
+/* SETUP > CLOCK > WHOLE BPM TRIM: the master's own drums and looper off their tempo, in ppm (+: they run fast, the FM-1
+ * plays that much faster). The Ampero's run +115 ppm at 100 and at 120 against its USB audio (measured 2026-11-28 from
+ * the kicks, 3 minutes each): +115 for it. 0 by default; -999 .. 999 */
+static int16_t mclk_trim;
+#define MCLK_TRIM_MAX 999
 
 /* the tempo shown and played from the clock (SLOOP 2.8's "steadier external MIDI clock"): the mean of the last
  * MCLK_NB beats, in tenths, taken when it moved 0.8 BPM or more (or while the window fills), so a master whose beats
@@ -1725,6 +1740,12 @@ static void mclk_tempo(uint32_t dt)
     t10 = (600000u * mclk.nb + sum / 2u) / sum;    /* (<= 8 x 600000 + 6000: fits 32 bits) */
     if (mclk.nb < MCLK_NB || (int32_t)t10 - cur * 10 >= 8 || cur * 10 - (int32_t)t10 >= 8)
         song.g[G_BPM] = (int16_t)clamp((int32_t)((t10 + 5u) / 10u), 40, 240);
+    cur = mclk.bpm;                                /* the whole BPM: the same rule against its own last value (a
+                                                    * section's tempo or the tap moving G_BPM never reaches it) */
+    if (!cur || mclk.nb < MCLK_NB || (int32_t)t10 - cur * 10 >= 8 || cur * 10 - (int32_t)t10 >= 8)
+        mclk.bpm = (uint16_t)clamp((int32_t)((t10 + 5u) / 10u), 40, 240);
+    if (mclk_whole)
+        song.g[G_BPM] = (int16_t)mclk.bpm;         /* (what plays is what shows) */
 }
 
 static int mclk_on(void)                          /* the clock drives the sequencer */
@@ -1795,6 +1816,21 @@ static uint32_t mclk_adv(uint32_t n)               /* units to advance this bloc
         adv = cap;                                 /* behind: catch up at twice the tempo, no burst */
     mclk.done += adv;
     return adv;
+}
+
+/* units to advance this block under WHOLE BPM: the master's whole tempo (while its clock runs; through a gap the
+ * tempo it left), the FM-1's fast audio rate taken off. The pulses only count the position on (mclk_adv's state kept
+ * level with them: back on EVERY PULSE, no burst to catch up) */
+static __attribute__((noinline)) uint32_t mclk_whole_adv(uint32_t n)   /* (out of line: its divides inside mix_block
+                                                    * would read as the render loop's, tests/target_budget.py) */
+{
+    static int32_t rem;                            /* tenths of a ppm of a unit carried, -10^7 < rem < 10^7 */
+    int32_t x = (int32_t)n * (mclk_on() ? (int32_t)mclk.bpm : (int32_t)song.g[G_BPM]), drop;
+    rem += x * (FM1_RATE_PPM10 - 10 * (int32_t)mclk_trim);   /* (|..| <= 256 x 240 x 14488 + 10^7: fits 31 bits) */
+    drop = rem / 10000000;                         /* (C rounds to zero: the rest keeps its sign, carried) */
+    rem -= drop * 10000000;
+    mclk.done = mclk.pos;
+    return (uint32_t)(x - drop);
 }
 
 /* everything that happens between two rendered blocks: transport, input, the steps of every
@@ -1888,7 +1924,10 @@ static void events_block(uint32_t n)
             }
         }
     }
-    adv = mclk_on() && song.playing ? mclk_adv(n) : n * (uint32_t)song.g[G_BPM];   /* (after a START) */
+    if (song.playing && song.g[G_SYNC] && mclk_whole && mclk.bpm)
+        adv = mclk_whole_adv(n);                    /* MIDI CLOCK TEMPO = WHOLE BPM: on through a gap too */
+    else
+        adv = mclk_on() && song.playing ? mclk_adv(n) : n * (uint32_t)song.g[G_BPM];   /* (after a START) */
     clkout_block(n);                                /* SETUP > MIDI 2 > MIDI CLOCK OUT */
 #if FELUCCA_DRUMMER
     if (song.playing)

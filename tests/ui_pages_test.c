@@ -260,6 +260,22 @@ int main(int argc, char **argv)
             check(song.g[G_BPM] == bpm + 3, "SETUP > TEMPO: KNOB 1 the tempo");
             ui.force = 1; frame(); ppm("setup-tempo");
             song.g[G_BPM] = bpm;
+            encs[panel.enc[EN_SELECT]] = 1; frame();
+            check(mi_sec(ui.menu_sel) == MS_CLOCK && !strcmp(MS_NAME[MS_CLOCK], "CLOCK"), "SETUP: SELECT on: CLOCK");
+            encs[panel.enc[EN_K1]] = 1; frame();
+            check(mclk_whole == 1u && !strcmp(mi_value(mi_find(MI_CLKBPM), &(uint16_t){0}), "WHOLE BPM"),
+                  "SETUP > CLOCK: KNOB 1 MIDI CLOCK TEMPO: WHOLE BPM");
+            encs[panel.enc[EN_K2]] = 1; frame();
+            check(mclk_trim == 1 && !strcmp(mi_value(mi_find(MI_CLKTRIM), &(uint16_t){0}), "+1 PPM"),
+                  "SETUP > CLOCK: KNOB 2 WHOLE BPM TRIM: +1 PPM a detent");
+            mclk_trim = -40; ui.force = 1; frame(); ppm("setup-clock");
+            check(!strcmp(mi_value(mi_find(MI_CLKTRIM), &(uint16_t){0}), "-40 PPM"), "SETUP > CLOCK: a trim below 0: -40 PPM");
+            mclk_trim = 998; encs[panel.enc[EN_K2]] = 5; frame();
+            check(mclk_trim == MCLK_TRIM_MAX, "SETUP > CLOCK: the trim stops at +999");
+            mclk_trim = 0;
+            encs[panel.enc[EN_K1]] = -1; frame();
+            check(mclk_whole == 0u && !strcmp(mi_value(mi_find(MI_CLKBPM), &(uint16_t){0}), "EVERY PULSE"),
+                  "SETUP > CLOCK: MIDI CLOCK TEMPO back to EVERY PULSE");
         }
         tap(B_GLO); frame();
         check(ui.menu == 0 && drummer_on(), "GLO again: SETUP closed, LIVE");

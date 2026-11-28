@@ -537,6 +537,73 @@ static void t_mclk(void)
     mi_r = mi_w;
 }
 
+/* MIDI CLOCK TEMPO = WHOLE BPM (2026-11-28): a master whose clock runs 87 ppm slow (the Ampero's at 100, against its
+ * own audio) is played at exactly 100 on the FM-1's time, its audio rate's +449.8 ppm taken off (here FS is exact, so
+ * the drums run that much slow of the host's time); a gap in the clock is played through; STOP stops. EVERY PULSE as
+ * before (t_mclk) */
+static double mclk_beats(void) { return (double)clk_beat + (double)clk_pos / BEAT_U; }
+static void t_mclk_whole(void)
+{
+    double t = 0, next = 0, per = 60000.0 / 100 / 24 * (1 + 87e-6), t1, b1, want;
+    reset(90);
+    mi_r = mi_w;
+    memset(&mclk, 0, sizeof mclk);
+    song.g[G_SYNC] = 2;                               /* TRS */
+    mclk_whole = 1;
+    mclk_run(&t, &next, per, 3000, 1);
+    check(song.g[G_BPM] == 100 && mclk.bpm == 100, "WHOLE BPM: a master at 99.991 reads 100");
+    mclk_push(0xFA1Fu);
+    next = t;
+    mclk_run(&t, &next, per, t + 10000, 1);
+    t1 = t, b1 = mclk_beats();
+    mclk_run(&t, &next, per, t + 60000, 1);
+    want = (t - t1) / 600.0 * (1.0 - 4498e-7);        /* beats at 100 on the FM-1's time */
+    check(song.playing && fabs(mclk_beats() - b1 - want) * 600.0 < 0.05,
+          "WHOLE BPM: a minute at exactly 100 on the FM-1's time, not the master's pulses (87 ppm slow)");
+    printf("    (WHOLE BPM: %+.3f ms against 100 on the FM-1's time; the pulses %+.3f ms)\n",
+           (mclk_beats() - b1 - want) * 600.0, ((t - t1) / per / 24.0 - want) * 600.0);
+    {                                                 /* the clock silent 2 s: played through at 100 */
+        double t2 = t, b2 = mclk_beats(), gap_end = t + 2000;
+        while (t < gap_end) {
+            fm1_ms = (uint32_t)t;
+            run_block();
+            t += (double)CTL * 1000.0 / FS;
+        }
+        next = t;
+        mclk_run(&t, &next, per, t + 3000, 1);
+        want = (t - t2) / 600.0 * (1.0 - 4498e-7);
+        check(song.playing && fabs(mclk_beats() - b2 - want) * 600.0 < 0.05, "WHOLE BPM: the clock silent 2 s, played through");
+    }
+    song.g[G_BPM] = 96;                               /* a section's tempo or the tap: not what plays under the clock */
+    {
+        double t3 = t, b3 = mclk_beats();
+        mclk_run(&t, &next, per, t + 3000, 1);
+        want = (t - t3) / 600.0 * (1.0 - 4498e-7);
+        check(fabs(mclk_beats() - b3 - want) * 600.0 < 0.05 && song.g[G_BPM] == 100,
+              "WHOLE BPM: G_BPM moved: the clock's 100 plays, and shows again on its next beat");
+    }
+    {                                                 /* the trim: +115 ppm (the Ampero's drums), then -300 */
+        int16_t tr[2] = {115, -300};
+        uint32_t k;
+        for (k = 0; k < 2u; k++) {
+            double t4, b4;
+            mclk_trim = tr[k];
+            t4 = t, b4 = mclk_beats();
+            mclk_run(&t, &next, per, t + 60000, 1);
+            want = (t - t4) / 600.0 * (1.0 - 4498e-7 + tr[k] * 1e-6);
+            check(fabs(mclk_beats() - b4 - want) * 600.0 < 0.05,
+                  k ? "WHOLE BPM TRIM -300 ppm: a minute that much slower" : "WHOLE BPM TRIM +115 ppm: a minute that much faster");
+        }
+        mclk_trim = 0;
+    }
+    mclk_push(0xFC1Fu);
+    mclk_run(&t, &next, per, t + 10.0, 1);
+    check(!song.playing, "WHOLE BPM: STOP");
+    mclk_whole = 0;
+    song.g[G_SYNC] = 0;
+    mi_r = mi_w;
+}
+
 /* SLOOP 2.4 fixes: a MIDI START cuts a count-in short (the master counts); swing is off on the
  * triplet grids; a DIV change in the first beat after PLAY does not lose a step */
 static void t_fixes24(void)
@@ -1049,6 +1116,7 @@ int main(void)
     t_plock();
     t_fill();
     t_mclk();
+    t_mclk_whole();
     t_fixes24();
     t_longdiv();
     t_midiout();

@@ -645,8 +645,10 @@ UI_SMALL static void midi_part_fill(uint8_t *b)
     b[2u * ML_N] = midi_set[0], b[2u * ML_N + 1u] = midi_set[1], b[2u * ML_N + 2u] = midi_set[2];
     b[2u * ML_N + 3u] = (uint8_t)(midi_set[3] | midi_set[4] << 7);
     b[2u * ML_N + 4u] = midi_set[5];
-    b[2u * ML_N + 5u] = midi_clkout;               /* MIDI CLOCK OUT (2026-10-30; 0 before it: off) */
-    b[2u * ML_N + 6u] = b[2u * ML_N + 7u] = 0;
+    b[2u * ML_N + 5u] = (uint8_t)(midi_clkout | mclk_whole << 1);   /* MIDI CLOCK OUT (2026-10-30; 0 before it: off),
+                                                    * bit 1 MIDI CLOCK TEMPO = WHOLE BPM (2026-11-28; 0: EVERY PULSE) */
+    b[2u * ML_N + 6u] = (uint8_t)mclk_trim;         /* WHOLE BPM TRIM, ppm, int16 (2026-11-28; 0 before it) */
+    b[2u * ML_N + 7u] = (uint8_t)((uint16_t)mclk_trim >> 8);
 }
 UI_SMALL static int midi_part_default(const uint8_t *b)
 {
@@ -656,7 +658,8 @@ UI_SMALL static int midi_part_default(const uint8_t *b)
         if (b[k])
             return 0;
     return b[2u * ML_N] == def[0] && b[2u * ML_N + 1u] == def[1] && b[2u * ML_N + 2u] == def[2] &&
-           b[2u * ML_N + 3u] == (uint8_t)(def[3] | def[4] << 7) && b[2u * ML_N + 4u] == def[5] && !b[2u * ML_N + 5u];
+           b[2u * ML_N + 3u] == (uint8_t)(def[3] | def[4] << 7) && b[2u * ML_N + 4u] == def[5] && !b[2u * ML_N + 5u] &&
+           !b[2u * ML_N + 6u] && !b[2u * ML_N + 7u];
 }
 /* n: 32 (the map), 36 (and the channels) or MIDI_PART; every entry checked (a CC that learns, a parameter this knows, a
  * channel 0..16, a range 1..12) */
@@ -680,6 +683,8 @@ UI_SMALL static void midi_part_read(const uint8_t *b, uint32_t n)
         midi_set[5] = (uint8_t)(b[2u * ML_N + 4u] >= 1u && b[2u * ML_N + 4u] <= 12u ? b[2u * ML_N + 4u] : 2u);
         song.g[G_BEND] = midi_set[5];
         midi_clkout = (uint8_t)(b[2u * ML_N + 5u] & 1u);
+        mclk_whole = (uint8_t)((b[2u * ML_N + 5u] >> 1) & 1u);
+        mclk_trim = (int16_t)clamp((int16_t)(b[2u * ML_N + 6u] | b[2u * ML_N + 7u] << 8), -MCLK_TRIM_MAX, MCLK_TRIM_MAX);
     }
     fm1_irq_on();
 }

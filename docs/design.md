@@ -1947,6 +1947,109 @@ through the mask ROM 2026-10-19) and is unaffected.
 - (answered 2026-10-22, but for the patch change's own test) The Ampero's toggle and patch-change MIDI behaviour:
   `docs/ampero-setup.md`.
 - Tempo sync with the Ampero's own drum machine or its tempo: not needed, noted.
+- (answered 2026-11-28: SETUP > CLOCK, WHOLE BPM and its trim, below) **A slow drift between the drums and the Ampero's
+  looper under MIDI CLOCK IN.** The goal is looping: the user plays guitar loops on the Ampero's looper over
+  BackBeat's drums ("this is important to me because I wanted to use this with the builtin looper"), and a loop must
+  stay in time with the drums for the length of a song. With
+  the 2026-11-22 build the loops creep against the drums, slowly, not in jumps; about a month before (2026-10-24,
+  ampero-setup.md) a few loops stayed in time. Not investigated on the unit yet. What the code and a simulation say
+  (2026-11-25, host only: seq2_test's harness, pulses pushed as the jack would, the drums started as the pedal starts
+  them): the follower counts pulses (seq.c `mclk_event`, `mclk_adv`), so with a steady clock it stays a constant 10
+  to 20 ms behind over 30 minutes at 93, 120 and 147.3 BPM with 2 ms of jitter, no growth; the only change in the
+  path since 2026-10-24 is the tempo's mean of 8 beats (`mclk_tempo`, 2026-10-30), which moves the BPM shown and the
+  catch-up's cap, not the position; a section's own tempo is not taken under a clock. A slow drift therefore points
+  outside the follower. To check, in this order: (1) LIVE says `ext`, not `bpm`, while it drifts: MIDI CLOCK IN still
+  TRS (the unit went through stock on 2026-10-30 and 2026-11-12; whether the setting survives that is not known) and
+  TRS TO USB not BRIDGE ONLY; with `bpm` the FM-1 plays its own tempo and creeps against the Ampero's. (2) With
+  `ext`: whether the shift grows by the same amount each pass of the loop, which is the loop's length not being a
+  whole number of beats (the Ampero's manual: a free-length looper, in sync only with its own drum machine; the clock
+  does not quantize it), the few loops of October close enough not to show it. (3) Pulses lost on the way: each is
+  1/24 beat behind for good (about 20 ms at 120), nothing in the firmware loses them at a clock's rate (the UART ring
+  128 bytes read at 2 kHz, `midi_in_q` 64 read every block), a cable or noise could. Two weak spots found on the
+  way, not the cause of a slow drift (they jump): the clock silent for 0.4 s or more leaves the drums 420 to 490 ms
+  behind for good (they wait up to 0.5 s, then play at their own tempo; `mclk_on`), where a follower that runs on at
+  the tempo measured through a gap would not; and nothing counts the pulses or the gaps, so the unit cannot say
+  which of these it is (a counter on the console's status would).
+  **Measured 2026-11-28** (the Ampero and the FM-1 on a laptop, the Ampero's clock out on USB and TRS, a patch at 94;
+  the FM-1 MIDI CLOCK IN TRS, TRS TO USB ON, MIDI CLOCK OUT off, LIVE `ext`; python/mido, the laptop's clock NTP
+  synchronized): the Ampero's clock 93.98 BPM, steady to 0.03 BPM in 10 s windows over a minute, its pulses 26 or
+  27 ms apart over USB (so a non-round pulse length is not the cause: whole ms each, the mean exact); over 3 minutes
+  6767 pulses from the Ampero's USB and 6767 passed on by the FM-1 from its TRS jack (no pulse lost on the cable or
+  in the firmware). The Ampero's own drums and BackBeat's stayed together. Two settings found on the way that stop
+  BackBeat following, either a slow drift: TRS TO USB = BRIDGE ONLY (the clock passed on, not used) and MIDI CLOCK IN
+  OFF (MIDI CLOCK OUT sends only then; BackBeat plays its own whole-number tempo). Still to do: the Ampero's looper
+  against the drums with these settings, and whether a loop drifts the same each pass (its length).
+  **Found the same day: the Ampero's clock out is not in time with the Ampero's own audio; BackBeat follows the clock
+  exactly.** The user heard the FM-1 grow late against the Ampero's drum machine, slowly, at 94 and again at 100.
+  BackBeat's drum notes (SETUP > MIDI > OUT = SEQ, on USB) against the Ampero's pulses over 3 minutes at 100: the
+  same place on the 16th grid in every 10 s window (-22.0 to -22.7 ms, the USB paths' constant), no slide. The
+  Ampero's clock against the laptop (a line fitted through 3600 pulses over 90 s): at 100, 25.00217 ms a pulse,
+  **-87 ppm**; at 94 about -181 ppm (10 s windows only; to fit again). The Ampero's USB audio over 87 s: 44099.99 Hz,
+  0 ppm. So its drums and looper (at the audio rate) run ahead of the clock it sends, by 87 ppm at 100 (5 ms a
+  minute) and more at 94 (about 10 ms a minute): the FM-1, locked to that clock, falls behind. The 0.1 ms rounding
+  of the pulse first suspected does not fit 100's -87 ppm (a 25 ms pulse rounds to itself); some of 94's extra may
+  be a rounding of a finer step. Not known: the Ampero's audio clock off USB (here it may be locked to the laptop's
+  USB frames), so on stage the gap can be other than measured. Also found: the FM-1's own audio runs at 44119.8 Hz,
+  +450 ppm (hardware.md), so BackBeat on its own tempo would be 27 ms a minute early: a mode that runs on the whole
+  BPM instead of the pulses needs that corrected.
+  **Built the same day (the user: "yes build it"): SETUP > TEMPO > MIDI CLOCK TEMPO = EVERY PULSE / WHOLE BPM**
+  (KNOB 4; ui_menu.c MI_CLKBPM; kept in the MIDI part's byte 2 x ML_N + 5, bit 1, beside MIDI CLOCK OUT's bit 0).
+  WHOLE BPM (seq.c `mclk_whole`, `mclk_whole_adv`): START, STOP and the tempo from the clock; the tempo `mclk.bpm`,
+  the mean of 8 beats to the whole BPM with `mclk_tempo`'s rule against its own last value (a section's tempo or the
+  tap moving G_BPM never reaches what plays; G_BPM shows it again on the clock's next beat); played at that tempo,
+  `FM1_RATE_PPM10` (4498, the first unit's +449.8 ppm) taken off per block; through a gap the tempo it left (no 0.5 s
+  wait, no loss). Out of line: inside mix_block its divides read as the render loop's (target_budget.py; mix_block
+  now notes -90 %, the baseline left). seq2_test t_mclk_whole: a master 87 ppm slow played at exactly 100 for a
+  minute (0.000 ms off; the pulses would be 21.8 ms behind), a 2 s gap played through, G_BPM moved, STOP; ui_pages_test
+  the row. Golden unchanged. To verify on the unit: the Ampero's drums and looper against it at 94 and 100 for 10
+  minutes; the setting kept through a power-off (the MIDI part has no host test); the first unit's 450 ppm on other
+  units (the systematic part looks like 12 MHz / 272 = 44117.6 Hz, +400 ppm, the rest its crystal). Not done: the web
+  editor's Pedal card and player (EVERY PULSE only); EVERY PULSE's 0.5 s gap loss.
+  **WHOLE BPM on the unit, then the Ampero's own drums measured (2026-11-28).** At 100 for 10 minutes, BackBeat's
+  notes moved ahead of the Ampero's clock by 5.2 to 5.3 ms a minute, its 87 ppm: the FM-1 plays 100.000 by the
+  laptop's clock, the +450 ppm correction right within about a ppm. The user still heard a smaller drift against the
+  Ampero's drums, so its drums were timed from its USB audio (the FM-1's cable out of its input; channels 1 and 2;
+  the kicks low-passed at 120 Hz, fitted to the 16th grid, 3 minutes each, about 3 ppm):
+  | Ampero tempo | its drums | its MIDI clock (a fit through 90 s of pulses) |
+  | --- | --- | --- |
+  | 66 | +115 ppm | -107 ppm |
+  | 94 | +115 ppm | -234 ppm |
+  | 100 | +115 ppm | -87 ppm |
+  | 120 | +115 ppm | -209 ppm |
+  Its drums run a constant +115 ppm against its own USB audio (itself 0 ppm against the laptop), at every tempo;
+  its clock's error moves with the tempo (the pulse length's rounding: 25.00217, 26.60196, 37.88286, 20.83768 ms).
+  Following the pulses, BackBeat is 200 to 350 ppm behind its drums (12 to 21 ms a minute); WHOLE BPM alone 115 ppm
+  (7 ms a minute). **SETUP > CLOCK** (a section of its own after TEMPO, 2026-11-28): MIDI CLOCK TEMPO moved there
+  (KNOB 1) and **WHOLE BPM TRIM** (KNOB 2, ppm, -999 .. +999, 1 a detent, faster turned fast, OCT+ back to 0; seq.c
+  `mclk_trim`, kept in the MIDI part's bytes 2 x ML_N + 6 and 7, 0 before it): +115 for the Ampero. seq2_test: a
+  minute at +115 and at -300 ppm; ui_pages_test: the section, both knobs, the limits. Not known: the Ampero's drums
+  off USB (on stage its audio runs on its own crystal, so +115 may move by that crystal's error).
+  **Verified on the unit the same day**: WHOLE BPM, trim +115, the Ampero at 66; over 5 minutes BackBeat's notes
+  (laptop time) against the Ampero's kicks (its USB audio, laptop time): 66.0074 against 66.0075 BPM, -2 ppm, 0.1 ms a
+  minute; the offset on the drums' grid -16.7 to -16.1 ms over the five minutes (the constant is the two paths' latency,
+  MIDI against audio). The looper against it: a few minutes in sync by ear (the user). WHOLE BPM and +115 PPM kept
+  through a power-off (the user, the same day). **tools/fm1_clock_cal.py** (2026-11-28, print-only, the user's choice; FM1_RATE_PPM10 kept a
+  constant): the measurements of the day in one tool, `all` (the FM-1's audio rate from its USB audio, the master's
+  clock from its USB MIDI or through the FM-1, the master's drums from its USB audio or a microphone; the trim =
+  the drums' ppm less this FM-1's rate's difference from the constant, so another unit gets its own) and `check`
+  (BackBeat's notes against the master's drums, the drift left a minute). tests/clock_cal_test.py: made-up drums at
+  +115 and -300 ppm with snares, hats and 2 ms of human timing, a clock in USB packets, the trim's arithmetic. Run on
+  the unit the same day at 94: the FM-1 +444.8 ppm (+450.0 that morning), the Ampero's audio -2.7, its drums +112.2,
+  its clock -175 (-234 at the same tempo earlier: not repeatable, a reason to leave it out); the trim printed +117,
+  the +115 set by hand within the 5 ppm the readings repeat to (0.3 ms a minute). Next,
+  if wanted: the editor protocol carrying the two settings so it writes them; the FM-1's rate as a calibration
+  setting in place of the constant.
+  **A measurement in the editor was tried and dropped (2026-11-28).** A Clock calibration card did `check` in the
+  browser: the master's drums from a sound input (getUserMedia, an AudioWorklet, the audio clock brought onto
+  performance.now by getOutputTimestamp's pairs) and BackBeat's notes over Web MIDI. In Firefox against the unit at
+  120 it read the drums +77 ppm and BackBeat -4 ppm, where the tool read +112.7 and about +111 the same hour: each path
+  off by its own amount (the MIDI stamps about 115 ppm, the sound about 36), so a drift of 80 ppm that was not there.
+  Not found why (perhaps the MIDI stamps on another clock than performance.now, the input resampled to the output's
+  clock); at the user's word the card became instructions (the Song tab, under the Pedal card: why, the Ampero's
+  settings, the tool for another master). Also found: the tool deadlocked once in its analysis (every thread in a
+  futex wait) with the MIDI ports still open from the clock's measurement and the editor's page reading the same
+  ports; the ports are closed after each capture since. The Ampero's clock read -209, -133 and -79 ppm at 120 within
+  hours: its drums +112.7 to +115 throughout.
 
 ## Related programs (noted 2026-10-12)
 

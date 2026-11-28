@@ -18,8 +18,21 @@ ABOUT; the editor shows it next to the connect button.
   section keeps its manner when the ending names it. Until now the second command cancelled the first: the section
   playing ran to its end and stopped, or the section came and looped.
 
+- **SETUP > CLOCK: MIDI CLOCK TEMPO = WHOLE BPM, and WHOLE BPM TRIM: looping over BackBeat.** The goal: loops
+  recorded on the Ampero's looper over the drums stay in time with them, song after song. The drums following the Ampero's clock grew
+  late against its own drums and looper, slowly (12 to 21 ms a minute): measured, the Ampero's clock out runs slow by
+  87 to 234 ppm depending on the tempo, its drums run 115 ppm fast at every tempo, and BackBeat followed the clock's
+  pulses exactly. WHOLE BPM takes START, STOP and the tempo from the clock, rounds the tempo to the whole BPM and plays
+  exactly that on the FM-1's own time, corrected for its audio rate (+450 ppm on the first unit); a gap in the clock is
+  played through. The trim (ppm) matches a master's own drums: +115 for the Ampero. EVERY PULSE, the default, is as
+  before. `tools/fm1_clock_cal.py` measures the trim for another master or FM-1 (both on a computer's USB) and the
+  drift left.
+
 ### Website
 
+- **MIDI clock settings on the Song editor tab** (under the Pedal card): why a master's clock can drift from its own
+  drums and looper, the Ampero's settings (SETUP > CLOCK: WHOLE BPM, trim +115 PPM), and `tools/fm1_clock_cal.py` for
+  another master.
 - **The editor's player** does the same: a section on the next bar (shift) lets a fill playing finish its bar, and
   the ending takes the section cued.
 

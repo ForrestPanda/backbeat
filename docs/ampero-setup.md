@@ -126,6 +126,8 @@ The Ampero can be the clock master over the same TRS cable (its manual, firmware
 | Ampero, Global > MIDI | CLOCK SOURCE | Internal (or the default Mixed; TRS Only / USB Only switch the clock out off) |
 | Ampero, Global > MIDI | CLOCK OUT(TRS) | On (off by default; CLOCK OUT(USB) can stay off) |
 | FM-1, SETUP > PEDAL | MIDI CLOCK IN | TRS (the web editor's Pedal card: MIDI clock in) |
+| FM-1, SETUP > CLOCK | MIDI CLOCK TEMPO | WHOLE BPM (the Ampero's clock out runs slow of its own drums and looper, 2026-11-28: below) |
+| FM-1, SETUP > CLOCK | WHOLE BPM TRIM | +115 PPM (the Ampero's drums run that much fast at every tempo, measured on the user's) |
 
 The FM-1 then plays at the Ampero's tempo (LIVE shows `ext`), and its START / STOP start the drums from the top
 (no count-in: the master counts) and stop them. The tempo sent is the patch's, or GLOBAL TEMPO if that is on
@@ -153,6 +155,20 @@ tablet beside the FM-1" has the steps.
 
 - The patch change: the song it loads (above).
 - The MIDI clock's START / STOP, and a loop against the drums (above).
+- **A slow drift of the loops against the drums** (the user, 2026-11-25, the 2026-11-22 build; the loops of
+  2026-10-24 stayed in time): open, not investigated on the unit. First look at LIVE while it drifts (`ext`: the
+  clock is followed; `bpm`: MIDI CLOCK IN is off and the FM-1 plays its own tempo), then whether each pass of the
+  loop shifts by the same amount (the loop's length, not the clock). design.md, "Open questions", has the notes.
+  **Measured 2026-11-28**: the Ampero's clock out runs 87 ppm slow of its own audio at 100 BPM and about 181 at 94;
+  BackBeat followed the pulses exactly, so it fell behind the Ampero's drums and looper. The Ampero's drums run
+  +115 ppm fast at 66, 94, 100 and 120 alike. SETUP > CLOCK > MIDI CLOCK TEMPO = WHOLE BPM with WHOLE BPM TRIM =
+  +115 PPM plays its drums' tempo on the FM-1's time. Measured on the unit at 66: 0.1 ms a minute against the
+  Ampero's drums (was 12 to 21 following the pulses); the user, a few minutes with the looper: "still sounds in
+  sync"; the settings kept through a power-off. **The Ampero's TRS MIDI out once stopped sending anything** (no
+  clock, no footswitch; its USB clock went on; 2026-11-28, after cables were re-patched): the FM-1 showed no `ext`,
+  TRS TO USB passed nothing on, the FM-1 followed the same clock fed over USB (MIDI CLOCK IN USB, the laptop
+  forwarding the Ampero's USB MIDI). Resetting the Ampero brought it back. To measure again (another Ampero, another FM-1): `tools/fm1_clock_cal.py` (the Ampero and the FM-1 on a
+  computer's USB, the Ampero's drums playing, the FM-1's sound kept out of the Ampero), `check` for the drift left.
 
 The LIVE screen's footer says what the FM-1 received: "NEXT: CHORUS", "SONG: FIRST LIGHT", "ENDING: OUTRO",
 "STOP", "NO SONG 3". The LIVE screen shows the section playing, the one coming and the fill.

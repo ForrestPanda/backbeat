@@ -267,7 +267,15 @@ you want it, as you would cue a drummer. A fill that belongs at a place in the p
 embedded one: **Merge into the pattern** turns a fill of its own into marks. Built for the Hotone Ampero II Stage (each footswitch sends up to three CC / PC messages), but any
 pedalboard with a MIDI out does. With the Ampero as the MIDI clock master (CLOCK OUT(TRS) on, the FM-1's SETUP > PEDAL >
 MIDI CLOCK IN on TRS) the drums play at the patch's tempo, and the Ampero's **looper stays in time with the drums**
-(`docs/ampero-setup.md`).
+(`docs/ampero-setup.md`). For looping over the drums with the Ampero set **SETUP > CLOCK > MIDI CLOCK TEMPO** (KNOB 1) to
+**WHOLE BPM** and **WHOLE BPM TRIM** (KNOB 2) to **+115 PPM**, or a loop drifts away from them: its clock out runs slow of its own drums and looper (by 200 to 350 ppm, depending
+on the tempo; measured), so drums that follow every pulse fall behind a loop by 12 to 21 ms a minute. WHOLE BPM takes
+START, STOP and the tempo from the clock, rounds the tempo to the whole BPM and plays exactly that on the FM-1's own
+time (through a gap in the clock too); the trim matches the Ampero's drums, which run 115 ppm fast at every tempo.
+**EVERY PULSE** (the default) follows the clock pulse by pulse, for a master whose tempo is not a whole number.
+For another master (or another FM-1), `python3 tools/fm1_clock_cal.py` measures the trim with both on a computer's USB
+and the master's drums playing (its drums timed from its USB audio, or a microphone with `--audio`); `check` then
+measures the drift left, BackBeat's notes against the master's drums.
 
 ## A tablet beside the FM-1
 

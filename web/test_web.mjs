@@ -1638,6 +1638,9 @@ async function editorPedalIn() {
   ok(/PLAY\.request\(st, a\.k, a\.now\)/.test(page) && /PLAY\.fillNext\(st, a\.next\)/.test(page) && /PLAY\.ending\(st, a\.k\)/.test(page) && /playStop\(\)/.test(page)
     && /PLAY\.step\(st, a\.dir\)/.test(page) && /PLAY\.load\(SPLAY\.st, spec\)/.test(html), "pedal in: the page applies each action to the player (request, fill, ending, stop, step, load)");
 
+  ok(/<div class="card" id="calcard">/.test(html) && /calAmpero: "The Ampero: on the FM-1, SETUP > CLOCK > MIDI CLOCK TEMPO = WHOLE BPM[^"]*WHOLE BPM TRIM = \+115 PPM/.test(html)
+    && /tools\/fm1_clock_cal\.py/.test(html) && !/getUserMedia/.test(html) && /"MIDI CLOCK TEMPO", RK_MI, MI_CLKBPM/.test(fw("ui_menu.c"))
+    && /"WHOLE BPM TRIM", RK_MI, MI_CLKTRIM/.test(fw("ui_menu.c")), "songs: the MIDI clock card: the Ampero's settings as SETUP > CLOCK names them, the tool for another master");
   /* MIDI clock in (PCLK, the device's seq.c mclk_event): the tempo every 24 pulses, START / CONTINUE / STOP, the downbeat */
   const C = E.PCLK, c = C.create();
   ok(C.msg(c, 0xFA, 0).kind === "start" && C.msg(c, 0xFB, 0).kind === "continue" && C.msg(c, 0xFC, 0).kind === "stop" && C.msg(c, 0xFE, 0) === null,
