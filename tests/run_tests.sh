@@ -46,7 +46,7 @@ run "clock: tools/fm1_clock_cal.py measures drums, a clock and the trim on captu
 run "songs: the example packed by tools/fm1_song.py passes the firmware's check" sh -c \
     "python3 tools/fm1_song.py tests/example-song.json --out $OUT/example-song.bin >/dev/null && $OUT/song_test $OUT/example-song.bin"
 run "songs: an arrangement packed by tools/fm1_song.py passes the firmware's check" sh -c \
-    "python3 tools/fm1_song.py tests/example-arrangement.json --out $OUT/example-arrangement.bin | grep -q 'arrangement: INTRO x2, VERSE x2 fill at the end, SOLO HOLD fill from bar 3, OUTRO x1, stop' && $OUT/song_test $OUT/example-arrangement.bin"
+    "python3 tools/fm1_song.py tests/example-arrangement.json --out $OUT/example-arrangement.bin | grep -q 'arrangement: INTRO x2, VERSE x2 \[fills: rep 1\] fill at the end, SOLO HOLD \[fills: every 2 bar 2\] fill from bar 3, OUTRO x1, stop' && $OUT/song_test $OUT/example-arrangement.bin"
 run "songs: the example played by the pedal and rendered (tools/fm1_render.py, tests/song_render.c)" sh -c \
     "python3 tools/fm1_render.py tests/example-song.json --out $OUT/example-song.wav --tail 0.5 >/dev/null && [ -s $OUT/example-song.wav ]"
 run "kit: tools/mkkit.py from the CC0 recordings into a USR3+4 image, the example rendered with it" sh -c \

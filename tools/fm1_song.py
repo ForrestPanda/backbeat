@@ -61,6 +61,13 @@ number b, the fill from bar b of its last time through (a 2-bar fill bar from ba
 the next entry after the fill. The last entry's end is the stop. The pedal keeps every meaning: a section asked for
 lands as it does and the arrangement goes on from that section's next place in it. A firmware before 2026-11-28 plays
 the song without it (the sections looping as before).
+An entry's "fills" (2026-11-30): fills inside it, without a change, each {"rep": X} or {"every": N}, and "bar": Y
+if wanted, e.g. {"section": "VERSE", "times": 4, "fills": [{"rep": 2}, {"every": 4, "bar": 3}]}, counted through a
+held part too. As the section's own kind of fill: with its fill in its marks, fill mode from bar Y (none: its last
+bar) to the end of that time through, the bars replaced; with a fill bar of its own, the fill bar after that time
+through (no bar: extra bars, then the next), or inserted before bar Y (the pattern goes on from bar Y after it, the
+time through longer by the fill's bars). On the last time through the entry's own "fill" (the way into the next)
+comes instead, if it has one; up to 64 fills a song.
 Lanes:
 KICK, KICK2, SNARE, CLAP, HAT, OPENHAT, PEDAL, RIM, SNARE2, LOWTOM, MIDTOM, HITOM, CRASH, RIDE, SHAKER, COWBELL
 (MIDTOM since 2026-10-14, where the conga was: "CONGA" still reads as it; spaces and case do not matter). div: 1/4 1/8 1/16 1/32 8T 16T 1/2 1BAR 2BAR. time: the section's meter,
@@ -337,6 +344,7 @@ def pack_section(sec, index):
 
 WAYS = {"plain": 0, "end": 1}                     # an entry's way into the next (sng.c SNG_AT_*; 2: from a bar)
 ARR_MAX = 32
+EVT_MAX = 64                                         # the fills inside entries, a song (sng.c SNG_EVT_MAX)
 
 
 def pack_arrangement(spec, secs):
@@ -348,6 +356,7 @@ def pack_arrangement(spec, secs):
         sys.exit(f"arrangement: a list of 1 to {ARR_MAX} entries")
     names = [str(s.get("name", f"PART {i + 1}"))[:12].upper() for i, s in enumerate(secs)]
     out = bytearray([len(arr)])
+    evts = bytearray()
     for i, e in enumerate(arr):
         if not isinstance(e, dict):
             e = {"section": e}
@@ -376,7 +385,17 @@ def pack_arrangement(spec, secs):
         else:
             sys.exit(f"arrangement {i + 1}: fill must be \"end\", a bar number, or left out")
         out += bytes([k | way << 4, times, bar])
-    return bytes(out)
+        for f in e.get("fills") or []:               # its fills, without a change (2026-11-30)
+            if not isinstance(f, dict) or ("rep" in f) == ("every" in f):
+                sys.exit(f"arrangement {i + 1}: a fill is {{\"rep\": X}} or {{\"every\": N}}, with \"bar\" if wanted")
+            nth = int(f.get("rep", f.get("every")))
+            fbar = int(f.get("bar", 0) or 0)
+            if not 1 <= nth <= 255 or not 0 <= fbar <= 127:
+                sys.exit(f"arrangement {i + 1}: a fill's repetition (or N) is 1..255, its bar 1..127")
+            evts += bytes([i, nth, fbar | (0x80 if "every" in f else 0)])
+    if len(evts) // 3 > EVT_MAX:
+        sys.exit(f"arrangement: at most {EVT_MAX} fills a song")
+    return bytes(out) + bytes([len(evts) // 3]) + bytes(evts)
 
 
 def pack(spec):
@@ -454,11 +473,16 @@ def describe(blob):
     if blob[23] & 4:                                 # the arrangement (2026-11-28)
         names = [s[0] for s in sections(blob)]
         parts = []
+        ne_at = q + 1 + 3 * blob[q]
+        evts = [blob[ne_at + 1 + 3 * k:ne_at + 4 + 3 * k] for k in range(blob[ne_at])]
         for i in range(blob[q]):
             a, times, bar = blob[q + 1 + 3 * i:q + 4 + 3 * i]
             way = a >> 4
+            fills = [(f"every {n}" if b & 0x80 else f"rep {n}") + (f" bar {b & 0x7F}" if b & 0x7F else "")
+                     for en, n, b in evts if en == i]
             parts.append(f"{names[a & 15] if (a & 15) < len(names) else a & 15} "
                          f"{'HOLD' if not times else f'x{times}'}"
+                         f"{' [fills: ' + ', '.join(fills) + ']' if fills else ''}"
                          f"{' fill at the end' if way == 1 else f' fill from bar {bar}' if way == 2 else ''}")
         print("  arrangement: " + ", ".join(parts) + ", stop")
 

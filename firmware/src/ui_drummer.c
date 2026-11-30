@@ -727,7 +727,16 @@ UI_SMALL static void live_state(uint32_t playing, const char *next, uint32_t big
     } else if (pedal_fill_wait) {                 /* the fill on the next bar line: a fill bar of its own, whole; none,
                                                    * asked in the bar's last beat; later: after the section's end
                                                    * (CC 21 value 2) */
-        str_cpy(b, pedal_fill_wait > 1u ? "FILL AT THE END" : "FILL NEXT BAR", sizeof b);
+        uint32_t lb, nb, at;
+        live_bar_now(&lb, &nb);
+        at = lb + pedal_fill_wait;                /* (the bar it starts on, from 0; 2026-11-30: an arrangement's fill
+                                                   * from bar 3 said FILL AT THE END) */
+        if (pedal_fill_wait > 1u && !eb_bars && at < nb) {
+            str_cpy(b, "FILL ON BAR ", sizeof b);
+            fmt_int(b + str_len(b), (int32_t)at + 1);
+        } else {
+            str_cpy(b, pedal_fill_wait > 1u ? "FILL AT THE END" : "FILL NEXT BAR", sizeof b);
+        }
         c = TE_DRUM;
 
     } else if (fill) {

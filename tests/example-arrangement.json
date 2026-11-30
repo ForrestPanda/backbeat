@@ -2,18 +2,80 @@
  "name": "PLAY THROUGH",
  "bpm": 120,
  "sections": [
-  {"name": "INTRO", "steps": 16, "lanes": {"KICK": "x.......x.......", "HAT": "x.x.x.x.x.x.x.x."}},
-  {"name": "VERSE", "steps": 32, "lanes": {"KICK": "x.......x.......x.......x.......", "SNARE": "....x.......x.......x.......x...", "HAT": "x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x."},
-   "fills": {"SNARE": "............................F..."}},
-  {"name": "SOLO", "steps": 64,
-   "lanes": {"KICK": "x.......x.......x.......x.......x.......x.......x.......x.......", "SNARE": "....x.......x.......x.......x.......x.......x.......x.......x...", "RIDE": "x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x."},
-   "fillbar": {"steps": 32, "lanes": {"SNARE": "x.x.x.x.x.x.x.x.x.x.x.x.xxxxxxxx", "CRASH": "...............................X"}}},
-  {"name": "OUTRO", "steps": 16, "outro": true, "lanes": {"KICK": "x...............", "CRASH": "X..............."}}
+  {
+   "name": "INTRO",
+   "steps": 16,
+   "lanes": {
+    "KICK": "x.......x.......",
+    "HAT": "x.x.x.x.x.x.x.x."
+   }
+  },
+  {
+   "name": "VERSE",
+   "steps": 32,
+   "lanes": {
+    "KICK": "x.......x.......x.......x.......",
+    "SNARE": "....x.......x.......x.......x...",
+    "HAT": "x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x."
+   },
+   "fills": {
+    "SNARE": "............................F..."
+   }
+  },
+  {
+   "name": "SOLO",
+   "steps": 64,
+   "lanes": {
+    "KICK": "x.......x.......x.......x.......x.......x.......x.......x.......",
+    "SNARE": "....x.......x.......x.......x.......x.......x.......x.......x...",
+    "RIDE": "x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x."
+   },
+   "fillbar": {
+    "steps": 32,
+    "lanes": {
+     "SNARE": "x.x.x.x.x.x.x.x.x.x.x.x.xxxxxxxx",
+     "CRASH": "...............................X"
+    }
+   }
+  },
+  {
+   "name": "OUTRO",
+   "steps": 16,
+   "outro": true,
+   "lanes": {
+    "KICK": "x...............",
+    "CRASH": "X..............."
+   }
+  }
  ],
  "arrangement": [
-  {"section": "INTRO", "times": 2},
-  {"section": "VERSE", "times": 2, "fill": "end"},
-  {"section": "SOLO", "times": "hold", "fill": 3},
-  {"section": "OUTRO"}
+  {
+   "section": "INTRO",
+   "times": 2
+  },
+  {
+   "section": "VERSE",
+   "times": 2,
+   "fill": "end",
+   "fills": [
+    {
+     "rep": 1
+    }
+   ]
+  },
+  {
+   "section": "SOLO",
+   "times": "hold",
+   "fill": 3,
+   "fills": [
+    {
+     "every": 2,
+     "bar": 2
+    }
+   ]
+  },
+  {
+   "section": "OUTRO"
+  }
  ]
 }

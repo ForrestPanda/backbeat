@@ -36,8 +36,9 @@ static const char *one(uint32_t len, uint32_t k)    /* a pattern of len steps, o
     pat[k][0] = 'x';
     return pat[k];
 }
-/* slot s: IN 16, VERSE 32, SOLO 64 (+ a 32-step fill bar), OUT 16 steps at 1/16; arr: entries (n of them), 0 none */
-static void build(uint32_t s, const uint8_t (*arr)[3], uint32_t n)
+/* slot s: IN 16, VERSE 32, SOLO 64 (+ a 32-step fill bar), OUT 16 steps at 1/16; arr: entries (n of them), 0 none;
+ * ev: fills inside entries (ne of them: entry, N, bar | SNG_EV_EVERY; 2026-11-30) */
+static void build_ev(uint32_t s, const uint8_t (*arr)[3], uint32_t n, const uint8_t (*ev)[3], uint32_t ne)
 {
     uint8_t *b = blob[s];
     uint32_t pos = song_hdr(b, "ARR", 120, 0, 4), p0, i;
@@ -57,9 +58,15 @@ static void build(uint32_t s, const uint8_t (*arr)[3], uint32_t n)
             memcpy(b + pos, arr[i], 3);
             pos += 3;
         }
+        b[pos++] = (uint8_t)ne;
+        for (i = 0; i < ne; i++) {
+            memcpy(b + pos, ev[i], 3);
+            pos += 3;
+        }
     }
     blob_n[s] = pos;
 }
+static void build(uint32_t s, const uint8_t (*arr)[3], uint32_t n) { build_ev(s, arr, n, 0, 0); }
 #define E(sec, way, rep, bar) {(uint8_t)((sec) | (way) << 4), rep, bar}
 static const uint8_t ARR[4][3] = {
     E(0, SNG_AT_PLAIN, 2, 0), E(1, SNG_AT_FILLEND, 2, 0), E(2, SNG_AT_FILLBAR, 0, 3), E(3, SNG_AT_PLAIN, 1, 0)};
@@ -127,10 +134,10 @@ int main(void)
     /* the packed form */
     build(0, ARR, 4);
     assert(!sng_check(blob[0], blob_n[0], &tmp) && tmp.narr == 4u);
-    blob[0][blob_n[0] - 3u] = 4;                       /* (OUT's entry naming a fifth section) */
+    blob[0][blob_n[0] - 4u] = 4;                       /* (OUT's entry naming a fifth section; the fills' count after it) */
     assert(sng_check(blob[0], blob_n[0], &tmp) == 9);
     build(0, ARR, 4);
-    blob[0][blob_n[0] - 6u + 2u] = 0;                  /* (SOLO's fill from bar 0) */
+    blob[0][blob_n[0] - 7u + 2u] = 0;                  /* (SOLO's fill from bar 0) */
     assert(sng_check(blob[0], blob_n[0], &tmp) == 9);
     build(0, ARR, 4);
     printf("arr: packed, a bad entry refused PASS\n");
@@ -243,7 +250,7 @@ int main(void)
     {
         static uint8_t img[3800];
         uint32_t n = sng_pack_section((uint32_t)live_sec, img, sizeof img);   /* (OUT: the drum track holds it) */
-        assert(n == blob_n[0] && !memcmp(img + n - 13u, blob[0] + n - 13u, 13u));
+        assert(n == blob_n[0] && !memcmp(img + n - 14u, blob[0] + n - 14u, 14u));
         printf("arr: a section saved keeps the arrangement PASS\n");
     }
 
@@ -275,6 +282,93 @@ int main(void)
         assert(nfill == 1u && fill_on[0] == 2u && nland == 2u && land[1].bar == 3u && land[1].sec == 3);
         assert(!song.playing && stop_bar == 4u);
         printf("arr: the same section twice in a row, its fill from bar 1 PASS\n");
+    }
+
+    /* fills inside an entry (2026-11-30), as the section's own kind of fill */
+#define EV(entry, n, bar, every) {(uint8_t)(entry), (uint8_t)(n), (uint8_t)((bar) | ((every) ? SNG_EV_EVERY : 0u))}
+    {   /* E1: VERSE (marks, no fill bar) x3: rep 2's fill in its last bar (bar 3); rep 3's from its bar 2 (bar 5, the
+         * last time through, plain: the change after it), OUT at 6, the stop at 7 */
+        static const uint8_t a[2][3] = {E(1, SNG_AT_PLAIN, 3, 0), E(3, SNG_AT_PLAIN, 1, 0)};
+        static const uint8_t ev[2][3] = {EV(0, 2, 0, 0), EV(0, 3, 2, 0)};
+        build_ev(4, a, 2, ev, 2);
+        pc(4); advance(CTL); sng_poll();
+        cc(29, 0); advance(CTL * 3u);
+        to_bar(8, 1);
+        show();
+        assert(nfill == 2u && fill_on[0] == 3u && fill_on[1] == 5u && nland == 2u && land[1].bar == 6u && land[1].sec == 3);
+        assert(!song.playing && stop_bar == 7u);
+        printf("arr: fills in marks: rep 2's last bar, rep 3 from bar 2, the change after PASS\n");
+    }
+    {   /* E2: SOLO (a 2-bar fill bar of its own) x2, rep 1's fill after it: rep 1 bars 0-3, the fill 4-5, rep 2 6-9,
+         * OUT at 10 */
+        static const uint8_t a[2][3] = {E(2, SNG_AT_PLAIN, 2, 0), E(3, SNG_AT_PLAIN, 1, 0)};
+        static const uint8_t ev[1][3] = {EV(0, 1, 0, 0)};
+        build_ev(4, a, 2, ev, 1);
+        pc(4); advance(CTL); sng_poll();
+        cc(29, 0); advance(CTL * 3u);
+        to_bar(12, 1);
+        show();
+        assert(nfill == 1u && fill_on[0] == 4u && nland == 2u && land[1].bar == 10u && !song.playing && stop_bar == 11u);
+        printf("arr: a fill bar of its own after rep 1: extra bars, then rep 2 PASS\n");
+    }
+    {   /* E3: SOLO x2, rep 1's fill inserted before bar 2: bar 0 its bar 1, the fill 1-2, its bars 2-4 at 3-5 (the
+         * pattern on from bar 2: its step 16 at bar 3), rep 2 6-9, OUT at 10 */
+        static const uint8_t a[2][3] = {E(2, SNG_AT_PLAIN, 2, 0), E(3, SNG_AT_PLAIN, 1, 0)};
+        static const uint8_t ev[1][3] = {EV(0, 1, 2, 0)};
+        build_ev(4, a, 2, ev, 1);
+        pc(4); advance(CTL); sng_poll();
+        cc(29, 0); advance(CTL * 3u);
+        to_bar(3, 0); advance(bar / 8u);              /* (an 8th of the bar in: its step 18, away from a step's edge) */
+        assert(!pedal_fill && TDRUM->seq_idx >= 17u && TDRUM->seq_idx <= 18u && arr_cyc == 0u);   /* its bar 2, rep 1 */
+        to_bar(12, 1);
+        show();
+        assert(nfill == 1u && fill_on[0] == 1u && nland == 2u && land[1].bar == 10u && !song.playing && stop_bar == 11u);
+        printf("arr: a fill bar inserted before bar 2: the pattern on from bar 2, rep 1 longer PASS\n");
+    }
+    {   /* E4: SOLO x1, its fill inserted before bar 4 on the last time through (plain): bars 0-2 its 1-3, the fill 3-4,
+         * its bar 4 at 5, OUT at 6 (the change after the whole time through), the stop at 7 */
+        static const uint8_t a[2][3] = {E(2, SNG_AT_PLAIN, 1, 0), E(3, SNG_AT_PLAIN, 1, 0)};
+        static const uint8_t ev[1][3] = {EV(0, 1, 4, 0)};
+        build_ev(4, a, 2, ev, 1);
+        pc(4); advance(CTL); sng_poll();
+        cc(29, 0); advance(CTL * 3u);
+        to_bar(8, 1);
+        show();
+        assert(nfill == 1u && fill_on[0] == 3u && nland == 2u && land[1].bar == 6u && !song.playing && stop_bar == 7u);
+        printf("arr: an inserted fill on the last time through: the change after the whole of it PASS\n");
+    }
+    {   /* E5: SOLO held, every 2nd time a fill inserted before bar 1: rep 1 0-3, rep 2's fill 4-5 then its bars 6-9 (the
+         * same time: not counted again), rep 3 10-13, rep 4's fill 14-15, bars 16-19, rep 5 from 20; the go in bar 21:
+         * OUT at 24 */
+        static const uint8_t a[2][3] = {E(2, SNG_AT_PLAIN, 0, 0), E(3, SNG_AT_PLAIN, 1, 0)};
+        static const uint8_t ev[1][3] = {EV(0, 2, 1, 1)};
+        build_ev(4, a, 2, ev, 1);
+        pc(4); advance(CTL); sng_poll();
+        cc(29, 0); advance(CTL * 3u);
+        to_bar(12, 1);
+        assert(arr_cyc == 2u && !pedal_fill);                 /* rep 3 (from 0) */
+        to_bar(21, 1);
+        assert(arr_cyc == 4u);
+        cc(29, 0); advance(CTL * 2u);
+        to_bar(26, 1);
+        show();
+        assert(nfill == 2u && fill_on[0] == 4u && fill_on[1] == 14u && nland == 2u && land[1].bar == 24u &&
+               !song.playing && stop_bar == 25u);
+        printf("arr: a held part, every 2nd time a fill before bar 1, counted through, the go PASS\n");
+    }
+    {   /* the packed fills through the SECTIONS screen: VERSE taken out takes its entry's fill; SOLO's renumbered */
+        static uint8_t img[3800];
+        static const uint8_t a[3][3] = {E(1, SNG_AT_PLAIN, 2, 0), E(2, SNG_AT_PLAIN, 2, 0), E(3, SNG_AT_PLAIN, 1, 0)};
+        static const uint8_t ev[2][3] = {EV(0, 1, 0, 0), EV(1, 2, 3, 1)};
+        uint32_t n, at, x;
+        sng_t t2;
+        build_ev(4, a, 3, ev, 2);
+        memcpy(img, blob[4], blob_n[4]);
+        n = sng_image_edit(img, blob_n[4], sizeof img, SE_DEL, 1, &at);
+        assert(n && !sng_check(img, n, &t2) && t2.narr == 2u && t2.nevt == 1u);
+        x = sng_img_arr(img) + 1u + 3u * 2u;
+        assert(img[x] == 1u && img[x + 1u] == 0u && img[x + 2u] == 2u && img[x + 3u] == (3u | SNG_EV_EVERY) && x + 4u == n);
+        printf("arr: SECTIONS' take out drops its entry's fills, renumbers the others PASS\n");
     }
 
     /* no arrangement: the song loops as before, CC 29 is CC 24 */

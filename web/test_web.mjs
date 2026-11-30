@@ -257,7 +257,7 @@ function editorArrangement() {
   ok(h && h.bytes === b.length && h.arr.length === 4 && h.arr[2].times === 0 && h.arr[2].way === 2 && h.arr[2].bar === 3 && h.arr[1].way === 1,
     "arrangement: SNG.check reads the entries");
   const back = E.SNG.unpack(b);
-  ok(js(back.arrangement) === js([{ section: 0, times: 2 }, { section: 1, times: 2, fill: "end" }, { section: 2, times: "hold", fill: 3 }, { section: 3, times: 1 }])
+  ok(js(back.arrangement) === js([{ section: 0, times: 2 }, { section: 1, times: 2, fill: "end", fills: [{ rep: 1 }] }, { section: 2, times: "hold", fill: 3, fills: [{ every: 2, bar: 2 }] }, { section: 3, times: 1 }])
     && eq([...E.SNG.pack(back)], [...b]), "arrangement: unpacked by number, packed again the same");
   let bad = 0;
   for (const a of [[{ section: "NOPE" }], [{ section: 9 }], [{ section: 0, times: 300 }], [{ section: 0, fill: 0 }], Array(33).fill({ section: 0 })])
@@ -320,6 +320,23 @@ function editorArrangement() {
     const r = run(song, (st) => E.PLAY.request(st, 0), (st, bar) => { if (bar === 4.25) E.PLAY.go(st); }, 8);
     ok(r.land === "0:0 5:1" && r.stop < 0, "arrangement: none: the song loops, the go is the next section");
   }
+  /* fills inside an entry (2026-11-30), as the section's own kind: the bars of tests/arr_test.c's E1..E5 */
+  {
+    const E1 = run({ ...song, arrangement: [{ section: 1, times: 3, fills: [{ rep: 2 }, { rep: 3, bar: 2 }] }, { section: 3 }] }, (st) => E.PLAY.go(st));
+    ok(E1.land === "0:1 6:3" && E1.fills === "3 5" && E1.stop === 7, `arrangement: fills in marks: rep 2's last bar, rep 3 from bar 2 (${E1.land} / ${E1.fills} / ${E1.stop})`);
+    const E2 = run({ ...song, arrangement: [{ section: 2, times: 2, fills: [{ rep: 1 }] }, { section: 3 }] }, (st) => E.PLAY.go(st));
+    ok(E2.land === "0:2 10:3" && E2.fills === "4" && E2.stop === 11, `arrangement: a fill bar of its own after rep 1, extra bars (${E2.land} / ${E2.fills})`);
+    let step3 = -1;
+    const E3 = run({ ...song, arrangement: [{ section: 2, times: 2, fills: [{ rep: 1, bar: 2 }] }, { section: 3 }] }, (st) => E.PLAY.go(st),
+      (st, bar) => { if (bar === 3.125) step3 = st.step % 64; });   /* (an 8th of the bar in: step 18) */
+    ok(E3.land === "0:2 10:3" && E3.fills === "1" && E3.stop === 11 && step3 >= 16 && step3 < 20,
+      `arrangement: a fill bar inserted before bar 2, the pattern on from bar 2 (${E3.land} / ${E3.fills} / step ${step3})`);
+    const E4 = run({ ...song, arrangement: [{ section: 2, times: 1, fills: [{ rep: 1, bar: 4 }] }, { section: 3 }] }, (st) => E.PLAY.go(st));
+    ok(E4.land === "0:2 6:3" && E4.fills === "3" && E4.stop === 7, `arrangement: an inserted fill on the last time: the change after the whole (${E4.land} / ${E4.fills})`);
+    const E5 = run({ ...song, arrangement: [{ section: 2, times: "hold", fills: [{ every: 2, bar: 1 }] }, { section: 3 }] }, (st) => E.PLAY.go(st),
+      (st, bar) => { if (bar === 21.25) E.PLAY.go(st); });
+    ok(E5.land === "0:2 24:3" && E5.fills === "4 14" && E5.stop === 25, `arrangement: a held part, every 2nd time a fill before bar 1, the go (${E5.land} / ${E5.fills})`);
+  }
   /* arrangement mode (2026-11-28; the device's HOME held): off, the song loops, the go is the next section; turned on
      while playing it follows the section playing; turned off it drops its cue */
   {
@@ -358,8 +375,10 @@ function editorArrangement() {
   {   /* the Song tab's rows act on the entry as it is (2026-11-28: copies kept from the last redraw were written back,
          undoing a times or section set meanwhile, and a row's buttons left the list undrawn in Firefox) */
     const f = html.slice(html.indexOf("function sedArrRender"), html.indexOf('$("sed-arr-add").disabled'));
-    ok(!/\{ \.\.\.e,|const \{ fill, \.\.\.rest \} = e\b|sp\.arrangement\.splice/.test(f) && (f.match(/set\(i, \(c\) =>/g) || []).length === 5
-      && !/if \(rows\.contains\(document\.activeElement\)\) return;/.test(f),
+    ok(!/\{ \.\.\.e,|const \{ fill, \.\.\.rest \} = e\b|sp\.arrangement\.splice/.test(f) && (f.match(/set\(i, \(c\) =>/g) || []).length >= 5
+      && !/if \(rows\.contains\(document\.activeElement\)\) return;/.test(f)
+      && /const sec = sp\.sections\[e\.section\]/.test(f) && /\.sedfills|"sedfills"/.test(f),   /* (2026-11-30: the fills' rows read sec, undefined there:
+                                                                 the list drew nothing; seen in Firefox, not here) */
       "arrangement: the Song tab's rows read the entry when they act; a click redraws them");
   }
   ok(E.PEDALIN.route([0xBF, 29, 0], 16).kind === "go" && E.PEDALIN.say({ kind: "go" }, null) === "GO", "arrangement: CC 29 on the pedal input is the go");
@@ -1401,7 +1420,8 @@ function editorFillBar() {
     const w = q4.fillWait, e4 = []; for (let i = 4; i < 68; i++) e4.push(P.tick(q4));
     ok(w === 1 && e4[0].wait === 1 && !e4[11].fill && e4[12].fill && e4[12].bar === 1 && e4[12].hits.some((x) => x.lane === 0) && e4[43].fill && !e4[44].fill && e4[44].step === 0 && e4[44].bar === 0,
       "fill bar (two bars, a 4-bar section): asked in bar 0 it plays bars 1 and 2, whole; then the pattern from its top (the phrase cut short, as the player asked)");
-    ok(/say = ev\.wait > 1 \? "FILL AT THE END" : "FILL NEXT BAR"; cls \+= " fill";/.test(html), "play: the page says FILL NEXT BAR while one waits a bar line, FILL AT THE END while it waits for the section's last bars (CC 21 value 2)");
+    ok(/: ev\.wait > 1 \? "FILL AT THE END" : "FILL NEXT BAR";/.test(html) && /`FILL ON BAR \$\{at \+ 1\}`/.test(html),
+      "play: the page says FILL NEXT BAR while one waits a bar line, FILL AT THE END while it waits for the section's last bars (CC 21 value 2), FILL ON BAR n for a bar inside it (2026-11-30)");
   }
 }
 

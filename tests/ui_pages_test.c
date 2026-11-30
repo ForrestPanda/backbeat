@@ -91,6 +91,8 @@ static const uint8_t t_arr[3][3] = {{0, 1, 0}, {1 | SNG_AT_FILLEND << 4, 3, 0}, 
 static uint32_t sng_narr(void) { return sng_cur >= 0 && arr_mode ? t_narr : 0u; }
 static uint32_t sng_has_arr(void) { return sng_cur >= 0 ? t_narr : 0u; }
 static const uint8_t *sng_arr(uint32_t i) { return t_arr[i % 3u]; }
+static uint32_t sng_nevt(void) { return 0; }        /* (no fills inside entries: arr_test.c has them, 2026-11-30) */
+static const uint8_t *sng_evt(uint32_t i) { static const uint8_t e[3]; (void)i; return e; }
 static void sng_apply(uint32_t k) { sng_name(k, sng_ui_name); }
 static void sng_eb(uint32_t k, uint32_t brk) { (void)k; (void)brk; }
 static uint32_t sec_saves;

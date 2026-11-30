@@ -1745,6 +1745,30 @@ hazard; what it found and what was done:
   arr_test (off: loops, CC 29 next; on mid-play: follows; off: the cue dropped; on stopped: the first cued),
   ui_pages_test (HOME held on and off, the tap after a hold none, the tap still the layout), test_web.mjs (the same
   three in the player), headless Firefox (the badge, off clearing the place). Image 573500 B.
+  **Fills inside a part (2026-11-30)** (the user: "I want to specify how many times a section repeats, but I don't
+  want to have to add a new entry just because of a fill, I want to have a nested list of events for each section
+  with the possibility of filling at repetition X or repetition X, bar Y"; the same section twice, the earlier advice,
+  was what they did not want). Each entry has a list of fills, each on repetition X or every Nth one, with a bar Y or
+  none, counted through a held part too. What a fill does follows the section's own kind (the user: "there are two
+  types of possible fills: either it's built into the section and replaces the original pattern bars, or it plays
+  after; naturally the default option follows this"): a section whose fill is in its marks plays fill mode from bar Y
+  (none: its last bar) to the end of that time through, the bars replaced; a section with a fill bar of its own plays
+  it after that time through (no bar: extra bars, the next time from the pattern's top, as CC 21 value 2) or inserted
+  before bar Y (asked: "inserted (extra bars)": the pattern goes on from bar Y after it, the time through longer by the
+  fill's bars, nothing written skipped). On the last time through the entry's own way into the next comes instead
+  when it is a fill; with a plain way a fill of the list plays and the change follows it (inserted: after the whole
+  time through, `arr_defer`). Format: after the entries a count byte and 3 bytes a fill (entry, N, bar | 0x80 every),
+  64 a song (SNG_EVT_MAX); the SECTIONS screen's take out drops a removed entry's fills and renumbers the rest. Code:
+  `pedal.c arr_event`, `arr_fill_arm`, `arr_cue` (out of `arr_final`); `seq.c seq_seek_bar` (the clock to bar Y's
+  start, as a landing's reset) and `arr_seek` / `arr_nocount` in live_block's restart after a fill bar. LIVE says
+  FILL ON BAR n for a fill waiting for a bar inside the time through (it said FILL AT THE END for any wait over one
+  bar line). The editor: "fills" in the entries' JSON ({rep: X} / {every: N}, bar), the Song tab's rows with a
+  nested line (repetition / every, N, "after it" or "last bar" by the section's kind, or bar Y; + fill), the player
+  the same (`PLAY.arrEvent`, `arrFillArm`, the seek in PLAY.bar). Tests: arr_test E1..E5 (marks on rep 2 and from
+  bar 2 of rep 3; a fill bar after rep 1; inserted before bar 2, the drum track at its step 18 an 8th into the next
+  bar; inserted on the last time, the change after the whole; a held part every 2nd time before bar 1, the go; the
+  SECTIONS take out), test_web.mjs the same bars in the player, headless Firefox (the nested list: add, kind, N, bar,
+  remove, the JSON saved). Image 574380 B.
 
 ## The battery (2026-10-27)
 

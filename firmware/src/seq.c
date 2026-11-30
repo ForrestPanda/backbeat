@@ -878,7 +878,14 @@ static volatile uint8_t arr_cyc = 0xFFu;           /* the entry's pattern cycles
 static volatile uint8_t arr_last = 0xFFu;          /* the cycle that is its last (0xFF: held, until the go) */
 static volatile uint8_t arr_cued;                  /* its last cycle's change cued (the next entry, or the stop) */
 static volatile uint8_t arr_same;                  /* the next entry is the section playing: taken at the next cycle */
+static volatile uint8_t arr_seek = 0xFFu;          /* a fill of the entry's inserted before this bar (a fill bar of the
+                                                    * section's own, 2026-11-30): at its end the pattern goes on from that
+                                                    * bar (live_block, seq_seek_bar); 0xFF none */
+static volatile uint8_t arr_nocount;               /* the pattern's top after such a fill is the same time through */
+static volatile uint8_t arr_defer;                 /* the last time through's change waits for that fill's end (then at
+                                                    * the section's end, the fill's bars added) */
 enum { SNG_AT_PLAIN, SNG_AT_FILLEND, SNG_AT_FILLBAR };   /* an entry's way into the next one (sng.c) */
+#define SNG_EV_EVERY 0x80u                         /* a fill's bar byte: every Nth repetition (else the repetition N) */
 static void arr_reset(void);
 static void arr_bar(int32_t landed);               /* live_block, each bar line: a section landed (-1 none) */
 static void arr_mode_set(uint32_t on);             /* the mode turned (the UI, with the IRQ off) */
@@ -909,6 +916,8 @@ static uint32_t sng_narr(void);                    /* the arrangement's entries 
                                                     * (2026-11-28) */
 static uint32_t sng_has_arr(void);                 /* the song's arrangement's entries, the mode aside */
 static const uint8_t *sng_arr(uint32_t i);         /* its entry i: section | way << 4, times (0 held), the fill's bar */
+static uint32_t sng_nevt(void);                    /* its fills (2026-11-30), 0 none */
+static const uint8_t *sng_evt(uint32_t i);         /* fill i: its entry, N, its bar | SNG_EV_EVERY (sng.c) */
 static void sng_name(uint32_t k, char *out);
 static void sng_note(int32_t k, char *d, uint32_t n);   /* (2026-11-02: the notes, sng.c) */       /* section k's name (12 + 1 chars) */
 static uint32_t sng_sec_bpm(uint32_t k);           /* section k's own tempo, 0 none (2026-11-07, sng.c) */
@@ -1170,6 +1179,7 @@ static void pedal_say(uint32_t ev, const char *name)
 }
 static void seq_stop(void);
 static void seq_reset_tracks(uint32_t pos);
+static void seq_seek_bar(uint32_t y);
 static uint32_t live_sec_bars(void)                /* the bars the section playing takes (its pattern's; 1 with none; its
                                                     * entry's or break's while one plays) */
 {
@@ -1326,8 +1336,17 @@ static __attribute__((noinline)) void live_block(void)   /* once a block while p
                                                      * fill-in). Without one the fill ran to the section's end: it is at
                                                      * its top, nothing to do. An entry or break over: the pattern from
                                                      * its top */
-        seq_reset_tracks(clk_pos % (BEAT_U / 4u));
-        live_bar = 0;
+        if (fill_over && !eb_over && arr_seek != 0xFFu) {   /* a fill the arrangement inserted (2026-11-30): the
+                                                     * pattern on from the bar it came before, the time through the
+                                                     * same (its top: not counted again, arr_bar) */
+            uint32_t y = arr_seek;
+            arr_seek = 0xFFu;
+            seq_seek_bar(y);
+            arr_nocount = (uint8_t)(y == 0u);
+        } else {
+            seq_reset_tracks(clk_pos % (BEAT_U / 4u));
+            live_bar = 0;
+        }
         if (pedal_end_eb) {                         /* the ending's outro, its entry played: its bars from here */
             pedal_end_eb = 0;
             pedal_end_bars = pedal_end_req;
@@ -1372,6 +1391,19 @@ static void seq_start(void)
 {
     seq_reset_tracks(0);
 }
+#if FELUCCA_DRUMMER
+/* every track to bar y of the section playing, on its bar line (2026-11-30: a fill the arrangement inserted, the
+ * pattern going on from the bar it came before): as a landing's reset, then the clock moved to that bar's start in
+ * the section's meter, the bar seen (live_bar), the remainder past the bar line kept */
+static void seq_seek_bar(uint32_t y)
+{
+    uint32_t rem = clk_pos % (BEAT_U / 4u), s16 = y * meter_b16(clk_meter);
+    seq_reset_tracks(rem);
+    clk_beat = s16 / 4u;
+    clk_pos = (s16 % 4u) * (BEAT_U / 4u) + rem;
+    live_bar = y;
+}
+#endif
 
 static void seq_release(track_t *t)
 {

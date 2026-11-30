@@ -342,6 +342,9 @@ static void arr_reset(void)
     arr_last = 0xFFu;
     arr_cued = 0;
     arr_same = 0;
+    arr_seek = 0xFFu;
+    arr_nocount = 0;
+    arr_defer = 0;
 }
 static void arr_set(uint32_t j)                   /* entry j plays: its cycles from the next cycle start */
 {
@@ -351,6 +354,9 @@ static void arr_set(uint32_t j)                   /* entry j plays: its cycles f
     arr_last = (uint8_t)(rep ? rep - 1u : 0xFFu);
     arr_cued = 0;
     arr_same = 0;
+    arr_seek = 0xFFu;
+    arr_nocount = 0;
+    arr_defer = 0;
 }
 static void arr_land(uint32_t s)                  /* section s landed: the entry naming it next after the one playing */
 {
@@ -370,6 +376,50 @@ static void arr_next_name(char *b)                /* the screen's word for what 
         pedal_name(sng_arr((uint32_t)arr_pos + 1u)[0] & 15u, b);
     else
         str_cpy(b, "STOP", 13);
+}
+static void arr_cue(void);
+/* a fill of the entry's on this time through (2026-11-30; at its top), as the section's own kind of fill has it (the
+ * user: "either it's built into the section and replaces the original pattern bars, or it plays after"): its fill in
+ * its marks (no fill bar of its own), fill mode from bar b (0: its last bar) to the time through's end, the bars
+ * replaced; a fill bar of its own after the time through (b 0), extra bars, the pattern from its top after it (the next
+ * time through), or inserted before bar b, the pattern going on from bar b after it (live_block, seq_seek_bar), the
+ * time through longer by the fill's bars */
+static void arr_fill_arm(uint32_t b)
+{
+    uint32_t n = live_sec_bars(), y;
+    if (!fb_bars) {
+        y = b && b - 1u < n ? b - 1u : n - 1u;
+    } else if (!b) {
+        pedal_fill_wait = (uint8_t)(n > 255u ? 255u : n);   /* (its bar lines to the end: there, the fill bar) */
+        return;
+    } else {
+        y = b - 1u < n ? b - 1u : n - 1u;
+        arr_seek = (uint8_t)y;
+    }
+    if (!y) {                                     /* from this bar line (the top): as live_block starts a waiting fill */
+        pedal_fill = 1;
+        pedal_fill_bars = (uint8_t)fill_bars_from(live_bar);
+        pedal_fill_at = clk_abs() - BEAT_U;
+    } else {
+        pedal_fill_wait = (uint8_t)y;
+    }
+}
+/* the entry's fill for this time through, if one names it (the repetition, or every Nth; the first that does). Not
+ * with a fill asked for already */
+static void arr_event(void)
+{
+    uint32_t r = (uint32_t)arr_cyc + 1u, i, ne = sng_nevt();
+    if (pedal_fill || pedal_fill_wait || arr_seek != 0xFFu)
+        return;
+    for (i = 0; i < ne; i++) {
+        const uint8_t *v = sng_evt(i);
+        if (v[0] != (uint32_t)arr_pos || !v[1])
+            continue;
+        if ((v[2] & SNG_EV_EVERY) ? r % v[1] == 0u : r == v[1]) {
+            arr_fill_arm(v[2] & 0x7Fu);
+            return;
+        }
+    }
 }
 /* the entry's last cycle (mid: a go in the middle of it; else at its first bar line): its fill armed, the next entry
  * cued or the stop. A fill from a bar the cycle is past (or in, for a go): the next cycle is the last instead */
@@ -402,6 +452,20 @@ static void arr_final(uint32_t mid)
         pedal_fill_wait = (uint8_t)(f - c);       /* (live_block counts the bar lines down to it) */
     }
     arr_cued = 1;
+    if (arr_seek != 0xFFu) {                      /* a fill of the entry's inserted in this time through: the change
+                                                   * after the whole of it, the fill's bars added (arr_bar cues it) */
+        char b[13];
+        arr_defer = 1;
+        arr_next_name(b);
+        str_cpy(sng_ui_next, b, sizeof sng_ui_next);
+        return;
+    }
+    arr_cue();
+}
+/* the entry's change cued: the next entry (the same section: taken at the next cycle start, no landing), or the stop */
+static void arr_cue(void)
+{
+    uint32_t n = live_sec_bars(), bar = live_bar == 0xFFFFFFFFu ? 0u : live_bar;
     if ((uint32_t)arr_pos + 1u < sng_narr()) {
         uint32_t s = sng_arr((uint32_t)arr_pos + 1u)[0] & 15u;
         if ((int32_t)s == live_sec) {             /* the same section again: no landing, the entry taken at the next
@@ -429,8 +493,16 @@ static void arr_bar(int32_t landed)
         return;
     if (landed >= 0)
         arr_land((uint32_t)landed);
+    if (arr_defer && arr_pos >= 0 && !pedal_fill && !pedal_fill_wait && arr_seek == 0xFFu) {
+        arr_defer = 0;                            /* the inserted fill over: the change at the section's end */
+        arr_cue();
+    }
     if (arr_pos < 0 || eb_bars || pedal_fill || live_bar % live_sec_bars())
         return;
+    if (arr_nocount) {                            /* (the top after a fill inserted before bar 1: the same time) */
+        arr_nocount = 0;
+        return;
+    }
     if (arr_same) {
         if (pedal_fill_wait)
             return;
@@ -441,8 +513,13 @@ static void arr_bar(int32_t landed)
     }
     if (arr_cyc != 0xFEu)
         arr_cyc++;                                /* (0xFF: the first) */
-    if (arr_cyc == arr_last && arr_last != 0xFFu && live_req < 0 && !pedal_end_req && !pedal_end_bars)
-        arr_final(0);
+    {
+        uint32_t last = arr_cyc == arr_last && arr_last != 0xFFu && live_req < 0 && !pedal_end_req && !pedal_end_bars;
+        if (!last || (sng_arr((uint32_t)arr_pos)[0] >> 4) == SNG_AT_PLAIN)
+            arr_event();                          /* its fill for this time (the last one's way, if a fill, instead) */
+        if (last)
+            arr_final(0);
+    }
 }
 /* arrangement mode turned (HOME held, ui_drummer.c; the IRQ off). On: the arrangement from the section playing (its
  * entry, counted from its pattern's next top), or stopped, its first entry's section cued. Off: LIVE, what the
