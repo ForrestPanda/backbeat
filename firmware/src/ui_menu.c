@@ -15,7 +15,7 @@
 #endif
 enum { MI_PCH, MI_PCOUNT, MI_AUTO, MI_LEARN, MI_LCLEAR, MI_COLOR, MI_ZOOM, MI_LIGHTS, MI_KEYS, MI_NOTES, MI_LOWCUT,
        MI_USB, MI_SERIAL, MI_PANEL, MI_ABOUT, MI_HUMAN, MI_CLOCK, MI_LOAD, MI_WORST, MI_LATE, MI_VOICES,
-       MI_THRU, MI_SCROFF, MI_CLKOUT, MI_KPAN, MI_CLKBPM, MI_CLKTRIM, MI_N };
+       MI_THRU, MI_SCROFF, MI_CLKOUT, MI_KPAN, MI_CLKBPM, MI_CLKTRIM, MI_HOST, MI_N };
 enum { RK_MI, RK_G, RK_P };                        /* a row: a setting (MI_*), song.g[id], TDRUM->p[id] */
 typedef struct { const char *name; uint8_t kind, id; } mrow_t;
 static const mrow_t MROW[] = {
@@ -38,6 +38,8 @@ static const mrow_t MROW[] = {
     {"COLOR", RK_MI, MI_COLOR}, {"ZOOM", RK_MI, MI_ZOOM}, {"SCREEN OFF", RK_MI, MI_SCROFF},
     {"LIGHTS", RK_MI, MI_LIGHTS}, {"KEYS", RK_MI, MI_KEYS}, {"NOTES", RK_MI, MI_NOTES},
     {"SPEAKER LOWCUT", RK_MI, MI_LOWCUT}, {"USB AUDIO", RK_MI, MI_USB}, {"USB SERIAL", RK_MI, MI_SERIAL},
+    {"USB HOST", RK_MI, MI_HOST},                /* (2026-12-31: the port the host of a USB-MIDI device, usb_host.c; kept
+                                                  * with the settings: panel.c usb_host_keep) */
     {"AUDIO LOAD", RK_MI, MI_LOAD}, {"WORST BLOCK", RK_MI, MI_WORST}, {"LATE BLOCKS", RK_MI, MI_LATE},
     {"DRUM VOICES", RK_MI, MI_VOICES},
     {"HARDWARE CALIBRATION", RK_MI, MI_PANEL}, {"ABOUT", RK_MI, MI_ABOUT},   /* (JAM PROJECTS, SLOOP's slots: gone
@@ -49,10 +51,10 @@ enum { MS_PEDAL, MS_MIDI, MS_LEARN, MS_TEMPO, MS_CLOCK, MS_FEEL, MS_DRUMS, MS_DR
 static const char *const MS_NAME[MS_COUNT] = {"PEDAL", "MIDI", "MIDI 2", "TEMPO", "CLOCK", "FEEL", "DRUMS", "DRUMS 2", "MASTER",
                                               "TEXTURE", "TEXTURE 2", "SCREEN", "LIGHTS", "AUDIO", "LOAD",
                                               "SYSTEM"};
-static const uint8_t MS_FIRST[MS_COUNT + 1] = {0, 4, 8, 12, 15, 17, 19, 23, 24, 28, 32, 35, 38, 41, 44, 48,
+static const uint8_t MS_FIRST[MS_COUNT + 1] = {0, 4, 8, 12, 15, 17, 19, 23, 24, 28, 32, 35, 38, 41, 45, 49,
                                                 MI_COUNT};   /* rows of
                                                                                                           * each */
-_Static_assert(MI_COUNT == 50, "MS_FIRST follows MROW");
+_Static_assert(MI_COUNT == 51, "MS_FIRST follows MROW");
 static const char *const LIGHTS_NAME[LIGHTS_N] = {"OFF", "LOW", "MID", "HIGH"};   /* every button lit, the labels readable */
 static const char *const KEYS_NAME[KEYS_N] = {"OFF", "C KEYS", "WHITE KEYS", "ALL KEYS"};      /* keys lit too, at the LIGHTS level */
 static const char *const SCR_NAME[SCR_N] = {"NEVER", "1 MIN", "5 MIN", "15 MIN"};   /* stopped, untouched that long */
@@ -152,6 +154,39 @@ static const char *mi_value(uint32_t i, uint16_t *c)
     case MI_LOWCUT: return settings.lowcut ? "ON" : "OFF";
     case MI_USB: return usb_full ? "FULL" : "MASTER";
     case MI_SERIAL: return usb_serial ? "ON" : "OFF";
+    case MI_HOST:                                     /* ON: waiting for a device (dim), or with one */
+#if FELUCCA_USB_HOST
+        *c = uh.run ? C_HI : C_DIM;
+        {   /* (how far the search got: nothing pulls the line up, mostly a device waiting for 5 V on the cable) */
+            static const char *const D[] = {"ON: NOTHING ON THE LINE", "ON: SEEN, TRYING", "ON: NO ANSWER", "ON: NO MIDI IN IT",
+                                            "ON: LOW SPEED DEVICE"};
+            if (uh.want && !uh.run && uh.diag == UH_D_NOMIDI) {   /* why: S the step (usb_host.c dstep), I interfaces,
+                                                       * M MIDI streaming ones, P the last one's protocol, E an
+                                                       * endpoint of it not taken: attributes - packet size (hex) */
+                static const char HX[] = "0123456789ABCDEF";
+                static char t[32];
+                uint32_t k, e = uh.dm.d_epmps;
+                str_cpy(t, "NO MIDI S0 I00 M0 P00 E0-0000", sizeof t);
+                t[9] = HX[uh.dstep & 15u];
+                t[12] = HX[uh.dm.d_nif >> 4];
+                t[13] = HX[uh.dm.d_nif & 15u];
+                t[16] = HX[uh.dm.d_ms & 15u];
+                t[19] = HX[uh.dm.d_proto >> 4];
+                t[20] = HX[uh.dm.d_proto & 15u];
+                t[23] = HX[uh.dm.d_eptype & 15u];
+                for (k = 0; k < 4u; k++)
+                    t[25u + k] = HX[(e >> (12u - 4u * k)) & 15u];
+                return t;
+            }
+            if (!uh.want && usb_host_keep) {          /* kept ON, and a computer had the port at the start */
+                *c = C_AMB;
+                return "ON: A COMPUTER HAS IT";
+            }
+            return !uh.want ? "OFF" : uh.run ? "ON: DEVICE" : D[uh.diag % 5u];
+        }
+#else
+        return "-";
+#endif
     case MI_THRU:                                     /* the TRS jack's messages out over USB too (usb.c midi_thru); BRIDGE
                                                        * ONLY: out over USB, and the FM-1 leaves them alone */
         *c = midi_thru ? C_HI : C_DIM;
@@ -403,6 +438,14 @@ UI_SMALL static void mi_set(uint32_t i, int32_t s)
         break;
     case MI_SERIAL:
         usb_serial = (uint8_t)(s > 0 ? 1u : s < 0 ? 0u : !usb_serial);
+        break;
+    case MI_HOST:                                      /* right ON, left OFF; OCT+ toggles (main.c uh_task switches the
+                                                        * port). Kept with the settings since 2026-12-31; right while a
+                                                        * computer has the port (kept ON): a host now, all the same */
+#if FELUCCA_USB_HOST
+        uh.want = (uint8_t)(s > 0 ? 1u : s < 0 ? 0u : !uh.want);
+        usb_host_keep = uh.want;
+#endif
         break;
     case MI_NOTES:
         lights_notes = (uint8_t)(s > 0 ? 1u : s < 0 ? 0u : !lights_notes);

@@ -424,7 +424,11 @@ tune), FEEL (swing, humanize), DRUMS (level, reverb, delay, pan), DRUMS 2 (KIT P
 stereo picture, OFF, DRUMMER (hats left, floor tom and ride right, kick and snare in the middle) or AUDIENCE, the
 mirror; KNOB 1 or OCT+), MASTER, TEXTURE and TEXTURE 2, SCREEN (colour, zoom; SCREEN OFF: NEVER, 1, 5 or 15 minutes stopped and untouched, then
 the screen and its backlight go dark; a button, key, knob or the pedal wakes it, and the press that wakes it does
-nothing else), LIGHTS, AUDIO,
+nothing else), LIGHTS, AUDIO (speaker low cut, USB AUDIO, USB SERIAL; **USB HOST**: ON makes the USB-C port the host of
+a USB-MIDI device, a pedalboard sending its footswitches over USB or a USB-MIDI-to-DIN box, MIDI in and the clock
+out; the device needs its own power, or a powered hub, the FM-1 gives the port none; kept through
+power-off, but switched on plugged into a computer the FM-1 stays a device for the editor and the update; the
+Ampero II Stage's MIDI arrives this way),
 LOAD (the audio's load and the drum voices), SYSTEM (calibration, ABOUT). The pedal settings are saved once the music stops.
 
 <p align="center"><img src="assets/screens/backbeat-setup.png" alt="SETUP: the pedal (channel, count-in, the last song at start, MIDI clock in), MIDI, and MIDI 2 with TRS TO USB" width="720"></p>

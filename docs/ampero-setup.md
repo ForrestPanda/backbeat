@@ -166,6 +166,44 @@ TRS-to-MIDI adapter. Not tried yet: the Ampero's START / STOP starting and stopp
 BackBeat's drums stay in sync, so loops can be layered over the drummer. (First written from the manual, which says
 the looper syncs only to the Ampero's own drum machine, as a free-length loop that would drift against the drums.)
 
+## The Ampero on the FM-1's USB (USB HOST)
+
+**Tried 2026-12-31** (the user): the Ampero is found and its MIDI messages arrive ("midi messages are working
+now"). With the Ampero sending its footswitches' MIDI over USB as well, one USB cable between the two can stand in
+for the TRS cable:
+
+| Where | Setting | Value |
+| --- | --- | --- |
+| FM-1, SETUP > AUDIO | USB HOST | ON (KNOB 4 right, or OCT+ on the row), once: it is kept through power-off (2026-12-31). Switched on plugged into a computer, the FM-1 stays a device for the editor and the update (the row: ON: A COMPUTER HAS IT) |
+| FM-1, SETUP > PEDAL | PEDAL CHANNEL | the footswitches' channel, as over TRS |
+| FM-1, SETUP > PEDAL | MIDI CLOCK IN | USB, to follow the Ampero's clock (CLOCK OUT(USB) on the Ampero); TRS and OFF as before |
+| FM-1, SETUP > MIDI 2 | MIDI CLOCK OUT | ON, to make the FM-1 the clock master instead (the Ampero's CLOCK SOURCE: USB Only or Mixed) |
+
+Then plug the cable. The header's HOST is dim while the FM-1 waits and lit once the Ampero is found; the screen
+says USB MIDI READY, or USB NO MIDI DEVICE when what answers has no USB-MIDI interface (unplug and plug again to
+retry). A device that goes says USB DEVICE LOST and is looked for again.
+
+- **Power.** The FM-1 puts no 5 V on the port. The Ampero, on its own supply, answered all the same (2026-12-31).
+  Another device may wait for 5 V on the cable: the row then says NOTHING ON THE LINE, and a powered USB hub (or a
+  powered OTG adapter) between the two is the way.
+- **The row says how far it got**: ON: NOTHING ON THE LINE, ON: NO ANSWER, ON: DEVICE, or `NO MIDI S4 I07 M1 P20
+  E2-0200`: the step that failed and what the descriptors held (usb_host.c `dstep`, usb_host_desc.h `d_*`). The first
+  build turned the Ampero away (NO MIDI IN IT): its MIDI endpoints name a packet size of 512, the high-speed one,
+  to a full-speed host too; taking that as 64 let it in.
+- **MIDI only, no audio over this cable.** The Ampero's USB audio is 8 channels at 44.1 kHz or more, sized for a
+  high-speed host; the FM-1's port is full speed and cannot carry it (design.md has the figures). The drums go to
+  the Ampero on an audio cable, as before.
+- **A computer later.** A host FM-1 plugged into a computer is not seen by it: turn USB HOST OFF (the computer has
+  it at once; ON again afterwards), or switch the FM-1 off and on with the computer's cable in (the setting stays
+  ON for the next start without one).
+- **What the FM-1 takes**: channel messages (the switches' CCs 20..29, Program Changes, notes) and the clock with
+  START / STOP, as from a computer. SysEx is ignored.
+- **What it sends**: the clock and START / STOP with MIDI CLOCK OUT on, the drums' notes with SETUP > MIDI > OUT on
+  SEQ. Nothing else.
+- **Away while HOST is on**: the web editor, USB audio to a computer, the update over USB, TRS TO USB. USB HOST OFF,
+  or a power cycle, brings them back. The TRS jack works as always, so both cables may stay in: with the same
+  switches arriving on both, each press would be taken twice: use one.
+
 ## A tablet on the FM-1's USB
 
 The FM-1 can pass the Ampero on to a tablet over its own USB cable, no TRS-to-MIDI adapter (verified 2026-10-22,
@@ -177,6 +215,9 @@ tablet beside the FM-1" has the steps.
 
 ## Still to try on the unit
 
+- **USB HOST with the Ampero** (above; its MIDI arrives, 2026-12-31), the rest: a patch change loading a song; the
+  Ampero's clock followed over USB (MIDI CLOCK IN = USB) and the FM-1's clock out reaching the Ampero; unplugging
+  and plugging again; USB HOST OFF and the editor connecting again.
 - The patch change: the song it loads (above).
 - The go (CC 29) from a footswitch in ARRANGEMENT mode: a song played through, a held part left on the go (above;
   the mode itself works on the unit, the user, 2026-12-31).

@@ -55,6 +55,16 @@ UI_SMALL static int32_t batt_level(void)                         /* ADC ch3 thre
 }
 /* charging (a USB host powers us; there is no charger status line): bars fill 1, 2, 3
  * every 0.6 s, so the header is redrawn twice a second at most; else the level */
+/* what the header says of the port: 0 nothing, 1 USB (a computer has it), 2 HOST waiting for a device, 3 HOST with
+ * one (SETUP > AUDIO > USB HOST, usb_host.c) */
+UI_SMALL static uint32_t usb_shown(void)
+{
+#if FELUCCA_USB_HOST
+    if (uh.on)
+        return 2u + uh.run;
+#endif
+    return usb.config && !usb.suspended;
+}
 UI_SMALL static int32_t batt_shown(void)
 {
     if (usb.config && !usb.suspended)
@@ -74,8 +84,12 @@ UI_SMALL static void batt_icon(int32_t bx, int32_t by, int usb_text)
     cv_rect(bx + 17, by + 2, 2, 5, C_GRAY);
     for (k = 0; k < lvl; k++)
         cv_rect(bx + 2 + k * 5, by + 2, 3, 5, lvl == 1 && batt_level() <= 1 ? C_WHITE : C_HI);
-    if (usb_text && usb.config && !usb.suspended)
-        cv_text(usb_text == 2 ? bx : bx - 28, usb_text == 2 ? by + 16 : by - 3, &FONT_S, "USB", C_DIM);
+    if (usb_text && usb_shown()) {                    /* HOST: dim while it waits, lit with a device */
+        const char *t = usb_shown() >= 2u ? "HOST" : "USB";
+        int32_t wide = text_w(&FONT_S, t) - text_w(&FONT_S, "USB");   /* (USB stays where it was; HOST ends there) */
+        cv_text(usb_text == 2 ? bx - (wide > 2 ? wide - 2 : 0) : bx - 28 - wide,
+                usb_text == 2 ? by + 16 : by - 3, &FONT_S, t, usb_shown() == 3u ? C_HI : C_DIM);
+    }
 }
 
 UI_SMALL static void te_play_icon(int32_t x, int32_t y, int playing)

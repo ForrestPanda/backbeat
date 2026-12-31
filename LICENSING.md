@@ -84,3 +84,8 @@ sources rendered by `tools/gen_realkit.py` with their velocity layers and round 
 snare, snare edge and rim (DrumGizmo, CC BY 4.0),
 AVL Drumkits "Black Pearl" (hi-hats) and "Red Zeppelin" (ride) by Glen MacArthur (CC BY-SA 3.0), the CC0 studio
 recordings (see `assets/realkit/ATTRIBUTION.txt`). A firmware package carries these sounds: share it with that credit.
+
+`firmware/src/usb_host.c`, `firmware/src/usb_host_desc.h`, `tests/usb_host_test.c` and the host part of
+`firmware/hal/fm1_usb.h` (SETUP > AUDIO > USB HOST): from Melodee 1.6.1 (github.com/keremimo/melodee), Copyright (C)
+2026 Kerem Kilic (Ellic Studio), with USB host enumeration and input contributed by recursivefieldinstruments;
+GPL-3.0-only, as the rest of the code. The files say what was changed here.

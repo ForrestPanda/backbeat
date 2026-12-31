@@ -18,7 +18,9 @@
  * phones and apps that only take 48 kHz: the host picks the rate with SET_CUR (two discrete rates in the one alt
  * setting). The engines stay at 44.1 kHz; at 48 kHz uac_tap48 resamples (a polyphase FIR 160 / 147, uac_fir.h:
  * 12 taps a phase, Q15, Felucca's 24 x Q30 made smaller) into the ring. 44.1 kHz, the rate until a host asks
- * for another, sends the samples as before, bit for bit. */
+ * for another, sends the samples as before, bit for bit.
+ * FELUCCA_USB_HOST=1 (2026-12-31, from Melodee) adds usb_host.c: SETUP > AUDIO > USB HOST makes the port the host of a
+ * USB-MIDI device (a pedalboard's footswitches in, the clock out) until it is turned off or the unit restarts. */
 #include "../hal/fm1_usb.h"   /* registers; relative, so the loader and the host tests find it too */
 #ifndef FELUCCA_CDC
 #define FELUCCA_CDC 0
@@ -32,6 +34,9 @@
 #if !FELUCCA_UAC
 #undef FELUCCA_UAC_48K
 #define FELUCCA_UAC_48K 0
+#endif
+#ifndef FELUCCA_USB_HOST
+#define FELUCCA_USB_HOST 0                              /* felucca.c turns it on; the update loader never has it */
 #endif
 enum { S_FADDR = 0, S_POWER = 1, S_INTRTX1 = 2, S_INTRTX2 = 3, S_INTRRX1 = 4, S_INTRRX2 = 5, S_INTRUSB = 6,
        S_INTRTX1E = 7, S_INTRTX2E = 8, S_INTRRX1E = 9, S_INTRRX2E = 10, S_INTRUSBE = 11, S_FRAME1 = 12,
@@ -159,9 +164,14 @@ static volatile uint32_t so_w, so_r;
 #define MQ 64u
 static uint32_t midi_in_q[MQ], midi_out_q[MQ];
 static volatile uint32_t mi_w, mi_r, mo_w, mo_r;
+#if FELUCCA_USB_HOST
+static volatile uint8_t uh_out_ok;                  /* the port is a host and its device takes MIDI (usb_host.c) */
+#else
+#define uh_out_ok 0
+#endif
 static void midi_out_event(uint32_t pkt)            /* from the audio ISR */
 {
-    if (usb.config && mo_w - mo_r < MQ) {
+    if ((usb.config || uh_out_ok) && mo_w - mo_r < MQ) {
         midi_out_q[mo_w % MQ] = pkt;
         RING_PUBLISH();
         mo_w++;
@@ -1186,9 +1196,18 @@ static void uac_service(void)
 }
 #endif
 
+static uint32_t usb_retry_ms;                            /* usb_retry's last try */
+#include "usb_host.c"                                   /* FELUCCA_USB_HOST: the port as a MIDI host (SETUP > AUDIO) */
+
 static void usb_poll(void)                              /* TIMER5 ISR, 2 kHz */
 {
     uint32_t iu, it, ir;
+#if FELUCCA_USB_HOST
+    if (uh.run) {                                       /* a host: its device's endpoints, nothing of the device side */
+        uh_poll();
+        return;
+    }
+#endif
     if (!usb.up)
         return;
     if (fm1_usb_sof_take()) {                           /* SOF pending: not a reliable "host is there", */
@@ -1302,10 +1321,13 @@ static void usb_start(void)                             /* boot, or main-loop re
  * later still enumerates. */
 static void usb_retry(uint32_t now_ms)
 {
-    static uint32_t t;
-    if (usb.up || usb.detached || now_ms - t < 1000u)
+    if (usb.up || usb.detached || now_ms - usb_retry_ms < 1000u)
         return;
-    t = now_ms;
+#if FELUCCA_USB_HOST
+    if (uh.on)
+        return;                                         /* the port is a host: uh_task owns it */
+#endif
+    usb_retry_ms = now_ms;
     usb.retries++;
     usb_start();
 }
@@ -1314,5 +1336,10 @@ static void usb_detach(void)
 {
     usb.detached = 1;
     usb.up = 0;
+#if FELUCCA_USB_HOST
+    uh.run = 0;                                         /* (an update, UBOOT: the host leaves the port too) */
+    uh_out_ok = 0;
+    uh.on = uh.want = 0;
+#endif
     fm1_usb_off();
 }

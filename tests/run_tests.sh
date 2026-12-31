@@ -121,6 +121,15 @@ run "USB SERIAL OFF: the descriptors of a build without CDC, byte for byte" \
     sh -c "[ \"\$(UAC_DUMP=1 '$OUT/uac_test_seroff' | tail -n 2)\" = \"\$(UAC_DUMP=1 '$OUT/uac_test_nocdc' | tail -n 2)\" ] && echo same"
 uac_in_app() { ${CC%% *} -E -Ibuild/gen -Ifirmware/hal -Ifirmware/src firmware/src/felucca.c 2>/dev/null | grep -q uac_service; }
 run "USB audio input: built into the firmware (FELUCCA_UAC set before usb.c)" uac_in_app
+# USB HOST (2026-12-31, from Melodee): the host code against a model of the SIE and the bus, under ASan + UBSan
+if ${CC_UB:-cc} -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=all -DHALF_FRAMES=$HALF -o "$OUT/usb_host_test" tests/usb_host_test.c -lm 2>/dev/null; then
+    :
+else
+    $CC -DHALF_FRAMES=$HALF -o "$OUT/usb_host_test" tests/usb_host_test.c -lm
+fi
+run "USB host: enumeration, hubs, a pedalboard's MIDI in, the clock out, faults, back to a device" "$OUT/usb_host_test"
+uh_in_app() { ${CC%% *} -E -Ibuild/gen -Ifirmware/hal -Ifirmware/src firmware/src/felucca.c 2>/dev/null | grep -q uh_task; }
+run "USB host: built into the firmware (FELUCCA_USB_HOST set before usb.c)" uh_in_app
 
 $CC -o "$OUT/ota_test" tests/ota_test.c
 run "M-UPGRADE entry" "$OUT/ota_test" build/felucca.fwsc

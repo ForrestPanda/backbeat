@@ -1130,6 +1130,14 @@ int main(int argc, char **argv)
         }
         tap(B_OCTUP);
         check(usb_full == 0u && ui.menu == 1, "menu USB AUDIO: OCT+ toggles back to MASTER");
+        {   /* USB HOST kept with the settings (2026-12-31): bit 19, off in a word saved before it */
+            uint32_t w0 = lights_word(), w1;
+            usb_host_keep = 1; w1 = lights_word(); usb_host_keep = 0; lights_from_word(w1);
+            check(!(w0 >> 19 & 1u) && (w1 >> 19 & 1u) && usb_host_keep == 1u && (w0 | 1u << 19) == w1,
+                  "menu USB HOST: kept in the settings word (bit 19), off by default, no other bit moved");
+            lights_from_word(w0);
+            check(usb_host_keep == 0u, "menu USB HOST: a word without the bit reads OFF");
+        }
         ui.menu_sel = (uint8_t)mi_find(MI_SERIAL); ui.force = 1; frame();
         check(usb_serial == 0u && !(lights_word() >> 16 & 1u), "menu USB SERIAL: OFF by default (2.3 settings read so)");
         settings_later = 0;

@@ -8,6 +8,20 @@ ABOUT; the editor shows it next to the connect button.
 
 ### Firmware
 
+- **SETUP > AUDIO > USB HOST: a pedalboard on the FM-1's USB.** ON makes the USB-C port the host of a class
+  compliant USB-MIDI device: a pedalboard that sends its footswitches over USB (the Ampero), a controller, or a
+  USB-MIDI-to-DIN box. What it sends is taken as MIDI from a computer is: the pedal's CCs and Program Changes, notes,
+  and the clock (MIDI CLOCK IN = USB). The FM-1 sends it what it sends a computer: MIDI CLOCK OUT's clock and START /
+  STOP, and OUT's notes. The header says HOST, dim while it waits and lit with a device. **The FM-1 gives the port no
+  power**: the device needs its own supply, or a powered hub or powered OTG adapter between them (a hub, and a hub
+  with two chips inside, are handled). While it is a host the editor, the USB audio and the update over USB are away:
+  OFF brings the computer side back at once. The setting is kept through power-off: the FM-1 is a host again a
+  second and a half after it starts, unless a computer has the port by then (switched on plugged into a computer, it
+  stays a device for the editor and the installer, and the row says ON: A COMPUTER HAS IT). The
+  host code is Melodee's (Kerem Kilic and recursivefieldinstruments, GPL-3.0), with two checks loosened for audio
+  interfaces with MIDI (any protocol number on the MIDI interface, a 512-byte packet size taken as 64). The row says
+  how far the search got: nothing on the line, no answer, or what the device's descriptors held. Tried with an Ampero
+  II Stage: its MIDI messages arrive.
 - **ARRANGEMENT mode: a song played through.** A song can carry its order, up to 32 parts: a section, how many times
   its pattern plays or **hold** (until the go, for a solo), and the way into the next part (plain, the section's fill
   at the end, or its fill from a bar of the last time through). The last part's end is the stop. **HOME held** on the

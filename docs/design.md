@@ -869,6 +869,7 @@ the only big lever is `SMP_DATA`, and the acoustic kit is in it.
 | SLOOP 2.7 to 2.8.4 looked through (2026-10-30, below): the mix rounded, the rescue key, the clock's mean tempo, the knobs' acceleration, MIDI CLOCK OUT, the crash screen's stack and the stacks painted; then the non-audio functions compiled for size (`UI_SMALL`, clang minsize, SLOOP 2.7's) | 568460 B with the changes, **563116 B** with UI_SMALL: **18448 B left**; static RAM 61568 B |
 | 255 steps a pattern, a fill bar, an entry and a break (2026-11-08, item 13: the four step buffers, the DRM2 autosave, protocol 12; the tempo per section, CC 21 2 and the bars on KNOB 2 of the same days before it), then the swing kept across the grids (seq.c `rediv_map`, 5b) | 568484 B then 569380 B: **12184 B left**; static RAM 73776 B (10.6 KB more than the row below: the four step buffers at 255 steps and the project's staging) then 74544 B (the map and its errors) |
 | 0.9.3, then the kit's sound without more samples (2026-11-01, `docs/kits.md`): the stand-in layers, the pitch jitter, a pan per lane (the pre-emphasis and the encoder change no byte count) | 563320 B, 563912 B, 564108 B (KIT PAN), then 565620 B (the notes, 2026-11-02), 565628 B (DRUMS 2, 2026-11-03), 566004 B then 566020 B (NOTES' sections, 2026-11-04), 566404 B (OCT- / OCT+ PREV / NEXT, ENV NOTES, the same day), 566564 B ("@n" in the notes, 2026-11-06): **15000 B left**; static RAM 63184 B (the NOTES screen's text, 512 B) |
+| SETUP > AUDIO > USB HOST (2026-12-31, Melodee's host code; its main-loop side `UI_SMALL`) | 578368 B (574380 B before it, with the arrangement mode), 578832 B with the row saying how far the search got and the setting kept: **2732 B left**; static RAM 74800 B |
 | Data region (0x93000..0xE0000): projects, the user sample slots of 80 KB (USR1 and USR2 now hold the songs: USR3 and USR4 are the user's; free: 0xC4000..0xC7FFF, the old user preset banks 0xDC000..0xDFFFF, the FM6 bank 0xE5000..0xE6FFF, 0xFB000) | about 308 KB |
 | Songs 1..8 (0xA0000..0xAFFFF, A/B) and the pedal settings (0xB0000 / 0xB1000); songs 9..16 (0xB4000..0xC3FFF, A/B, since 2026-10-14) | 72 KB of USR1's 80 KB, 64 KB of USR2's; the kit pair USR3+4 stays the user's |
 | ADPCM sample audio | about 11 KB per second (mono 22 kHz, 4 bit) |
@@ -1783,6 +1784,53 @@ hazard; what it found and what was done:
   bar; inserted on the last time, the change after the whole; a held part every 2nd time before bar 1, the go; the
   SECTIONS take out), test_web.mjs the same bars in the player, headless Firefox (the nested list: add, kind, N, bar,
   remove, the JSON saved). Image 574380 B.
+- (asked 2026-12-03 as a MIDI out with no computer, and 2026-12-31 for the Ampero, set to send its footswitches over
+  USB as well; **done 2026-12-31; on the unit that day the Ampero II Stage was found and its MIDI messages arrived**,
+  after two rounds: "ON: NO DEVICE" with the first build, "NO MIDI IN IT" with the row saying how far the search got
+  (`uh.diag`: so the Ampero answers with no 5 V on the cable), then in with any bInterfaceProtocol taken on the MIDI
+  streaming interface and a packet size over 64 taken as 64 (usb_host_desc.h; it needed the second, below; the row
+  now shows the step and the descriptors' figures, `uh.dstep`, `uh.dm`). Image 578620 B then; 578832 B with the setting kept: **2732 B left**.
+  The Ampero II Stage on USB, read on a computer 2026-12-31 (lsusb, its other-speed descriptors, ALSA's
+  stream list): **a hub with two devices behind it**, both high-speed. `84ef:0053` "Ampero II Stage MIDI": one
+  configuration, audio control and a MIDI streaming interface (protocol 0), bulk endpoints 3 OUT and 3 IN with a
+  packet size of 512, and no device qualifier or other-speed descriptors (it stalls them), so a full-speed host is
+  told 512 too: that is what turned it away, and the 64 taken for it is what let it in. So the hub walk is needed
+  for the Ampero: not to be dropped for flash. `84ef:0052` "Ampero II Stage Audio": USB audio 2.0, 8 channels out
+  and 8 in, 44.1 to 192 kHz, 16 bits in 2 bytes (packet size 400) or 24 in 4 (800), asynchronous with implicit
+  feedback (the 8-channel IN stream is the feedback), plus DFU; its other-speed configuration is the high-speed
+  one, byte for byte. **No USB audio from the FM-1 to it** (asked the same day): on the FM-1's full-speed bus a
+  packet goes once a millisecond, 44.1 kHz of 8 channels at 16 bits is 706 bytes of it against the endpoint's 400
+  (sized for eight packets a millisecond), the feedback stream would need 1411 against the bus's 1023, and there is no
+  2-channel or lower-rate setting. The audio stays on a cable (the FM-1's output to the Ampero's AUX IN or return).
+  The rest below is still to verify) **USB HOST: the FM-1's USB-C as the host of a
+  USB-MIDI device.** SETUP > AUDIO > USB HOST (ui_menu.c MI_HOST; first never saved, as in Melodee; **kept with
+  the settings since 2026-12-31**, asked the day it first worked: panel.c `usb_host_keep`, bit 19 of the lights
+  word. Every start is still a device first; main.c makes it a host 0.6 s into the loop, about 1.5 s after the
+  port came up, unless a computer has sent the device a request by then (`usb.setups`): switched on with a
+  computer on the cable, the editor and the web installer find the FM-1, and the row says ON: A COMPUTER HAS IT.
+  The update key, the rescue key and the dongle do not depend on any of it. OFF brings the device side back at
+  once. Verify on the unit: ON kept through a power-off with the Ampero on the cable; a start on a computer's
+  cable staying a device; a start with nothing on the cable, a host). The host code is
+  Melodee 1.6.1's (github.com/keremimo/melodee, GPL-3.0-only, a Felucca fork like this one; a clone in
+  `../../melodee`): `firmware/src/usb_host.c`, `usb_host_desc.h`, the two host helpers in `hal/fm1_usb.h`, and its
+  test with a model of the SIE and the bus (`tests/usb_host_test.c`). What it does: waits for a device on the line,
+  resets the bus, enumerates with blocking EP0 transfers from the main loop (the drums play on, the screen waits),
+  walks the configuration as it arrives for the first MIDI streaming interface (an audio interface with MIDI lists it
+  last), goes through a hub and a hub on a hub's port, then leaves host EP1 to the TIMER5 poll: IN packets to
+  `midi_in_q` as cable 0 (so the pedal map, the notes and MIDI CLOCK IN = USB work as from a computer; SysEx and Song
+  Position dropped), OUT from `midi_out_q` (MIDI CLOCK OUT's clock, OUT = SEQ's notes), each packet kept until the
+  ACK. A stall, 16 errors in a row, 500 ms without an ACK or 8 ms of an idle line end the session: the bus is reset
+  and the device looked for again. Changed from Melodee: one output ring (it has a second for the clock), no note
+  owners to release, the switch stops this firmware's audio stream, console and editor state. Away while a host: the
+  editor, USB audio, the update over USB, TRS TO USB. The header says HOST (dim: waiting; lit: a device). Cost:
+  3988 B of flash (574380 to 578368 B: 3196 B left in the app slot), 112 B of static RAM. **Not driven: VBUS.** The
+  device needs its own power; the Ampero has it, but whether it attaches with no 5 V on the cable is the first thing
+  to see (else a powered hub between them). Melodee's own notes say its host OUT was never tried on hardware; h1
+  (github.com/jakehandy/h1, MIT) shows the input side working on an FM-1. **Verify on the unit**: the Ampero found
+  (alone, then through a powered hub); a footswitch's CC and a patch change taken; its clock followed (MIDI CLOCK IN =
+  USB); the FM-1's clock reaching it (MIDI CLOCK OUT); unplug and replug; USB HOST OFF and the editor back; an update
+  started from a host session (OFF first, or a power cycle). Open after that: a quicker way to the setting than the menu, if it is still
+  wanted now that it is kept.
 
 ## The battery (2026-10-27)
 

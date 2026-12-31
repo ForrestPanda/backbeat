@@ -527,7 +527,7 @@ UI_SMALL static void live_head(uint32_t playing, uint32_t beat, uint32_t beats, 
     uint32_t k, sig = studio_hash((uint32_t)song.g[G_BPM] * 7u + playing * 3u + beat * 131u + beats * 1009u +
                                   (ui.bpm_t != 0) * 104729u + (uint32_t)(sng_cur + 1) * 37u + (uint32_t)mclk_on() * 11u +
                                   lights * 15485863u + (uint32_t)batt_shown() * 7777u +
-                                  (usb.config && !usb.suspended) * 99991u + (uint32_t)sng_sec_tempo() * 4441u +
+                                  usb_shown() * 99991u + (uint32_t)sng_sec_tempo() * 4441u +
                                   (uint32_t)arr_mode * 7919u + (sng_has_arr() != 0u) * 2971u, songname);
     int32_t x, w, cw;
     if (!ui.force && sig == cache)

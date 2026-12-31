@@ -26,7 +26,7 @@ UI_SMALL static void draw_head(void)
     int32_t x;
     uint32_t sig = (uint32_t)song.playing * 3u + (uint32_t)(song.octave + 8) * 11u +
                    (ui.msg_t ? str_hash(7u, ui.msg) : 0u) + (uint32_t)song.g[G_BPM] * 101u + (ui.bpm_t != 0) * 31u +
-                   (uint32_t)batt_shown() * 7777u + (usb.config && !usb.suspended) * 99991u + mlu.on * 7919u
+                   (uint32_t)batt_shown() * 7777u + usb_shown() * 99991u + mlu.on * 7919u
 #if FELUCCA_DRUMMER
                    + str_hash(11u, sng_ui_name) * 3u + live_bar * 17u + (uint32_t)(live_sec + 1) * 23u   /* (fm1-drummer) */
 #endif

@@ -210,6 +210,25 @@ UI_SMALL static void fm1_main(void)
     for (;;) {
         uint32_t m = fm1_ms;
         fm1_wdt_feed();
+#if FELUCCA_USB_HOST
+        {   /* USB HOST kept ON: a host again 0.6 s into the loop (1.5 s after the port came up as a device), unless a
+             * computer has asked the device anything by then: plugged into a computer at power-on, the editor and the
+             * installer find the FM-1 with no menu to go through */
+            static uint8_t asked;
+            if (!asked && (uint32_t)(m - healthy_since) >= 600u) {
+                asked = 1;
+                if (usb_host_keep && !usb.setups)
+                    uh.want = 1;
+            }
+        }
+        uh_task(fm1_ms);                                /* before usb_retry: a host port is not retried as a device */
+        if (uh.msg) {                                   /* (on / off is the header's HOST, not a message) */
+            static const char *const UH_TEXT[] = {"", "", "", "MIDI READY", "NO MIDI DEVICE", "LOW SPEED", "DEVICE LOST"};
+            if (UH_TEXT[uh.msg][0])
+                ui_say("USB ", UH_TEXT[uh.msg]);
+            uh.msg = 0;
+        }
+#endif
         usb_retry(fm1_ms);
         sng_poll();                                     /* fm1-drummer: a song asked for by the pedal (PC) */
         if ((uint32_t)(m - healthy_since) >= 30000u && bootguard.pending) {
