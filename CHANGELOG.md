@@ -8,6 +8,17 @@ ABOUT; the editor shows it next to the connect button.
 
 ### Firmware
 
+- **ARRANGEMENT mode: a song played through.** A song can carry its order, up to 32 parts: a section, how many times
+  its pattern plays or **hold** (until the go, for a solo), and the way into the next part (plain, the section's fill
+  at the end, or its fill from a bar of the last time through). The last part's end is the stop. **HOME held** on the
+  song screen turns the mode on and off (LIVE at every power-on: the sections loop as before); ARR by the song's
+  number says it is on, filled when the song has an arrangement. LIVE shows the place ("PART 2/5", "2 OF 3" or
+  HOLD) and where the go leads. **CC 29 is the go**: stopped, the song from its first part; playing, the next part
+  when the section ends (in LIVE mode: the next section, as CC 24). A section asked for by the pedal lands as always
+  and the arrangement goes on from its next place in the order.
+- **Fills inside a part**, without a new part for them: on repetition X or every Nth one, at a bar if wanted, through
+  a held part too. A section with its fill in its marks fills from that bar (none: its last bar) to the end of that
+  time through; a section with a fill bar of its own plays it after that time through, or inserted before the bar.
 - **A fill playing when CC 27 comes plays out its bar.** The change on the next bar (CC 27; on LIVE the F#4, G#4, A#4
   keys, OCT+ held) dropped a fill already playing on the spot, so the pattern came back for the rest of the bar and
   the section changed after that. Now the fill plays to the bar line and the change lands there; a longer fill loses
@@ -30,6 +41,14 @@ ABOUT; the editor shows it next to the connect button.
 
 ### Website
 
+- **The arrangement in the Song editor tab**: a row a part (its section, times or hold, plain / fill at the end / fill
+  from a bar), a nested line for each fill inside it, "Play it through", and in the player an ARR button (the
+  device's HOME held), a Go button (key a; CC 29 from a pedal) and the place on the view. A slot read back from the
+  device keeps its arrangement.
+- **The importer writes the arrangement** (Guitar Pro and MIDI files, the editor's import card and
+  `tools/gp2song.py`): the file's order, each of its sections a part of the section kept for it (the repeats that
+  are skipped as sections too), how often the pattern plays over its bars, and the fill when it ends on one. Its log
+  lists the order and says where a section is not whole times through its pattern.
 - **MIDI clock settings on the Song editor tab** (under the Pedal card): why a master's clock can drift from its own
   drums and looper, the Ampero's settings (SETUP > CLOCK: WHOLE BPM, trim +115 PPM), and `tools/fm1_clock_cal.py` for
   another master.

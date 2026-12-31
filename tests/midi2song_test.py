@@ -195,8 +195,11 @@ def main():
     assert four.get("outro") and "time" not in four and four["steps"] == 16 and four["lanes"]["CRASH"] == "x...............", four
     blob = fm1_song.pack(spec)
     assert fm1_song.sections(blob)[0][4] == 7 | 1 << 5 and fm1_song.sections(blob)[1][4] == 0
-    assert fm1_song.sections(blob)[1][3] & 32 and blob[-1] == 150 and not fm1_song.sections(blob)[0][3] & 32   # (the outro's
-    print("midi2song: type 0: a 7/8 section from the time signature, humanised notes back on the grid, the tempo change on the outro's first bar its own PASS")   # tempo byte: last, no note)
+    assert fm1_song.sections(blob)[1][3] & 32 and blob[-9] == 150 and not fm1_song.sections(blob)[0][3] & 32   # (the outro's
+    print("midi2song: type 0: a 7/8 section from the time signature, humanised notes back on the grid, the tempo change on the outro's first bar its own PASS")   # tempo byte: the sections' last, no note)
+    assert spec["arrangement"] == [{"section": "VERSE", "times": 4}, {"section": "OUTRO", "times": 2}], spec["arrangement"]
+    assert blob[23] & 4 and blob[-8:] == bytes([2, 0, 4, 0, 1, 2, 0, 0]), blob[-8:]   # (2026-12-29: the file's order, last)
+    print("midi2song: the file's order as the arrangement, packed after the sections PASS")
 
     r, spec = run(make_named(), "named.mid")
     print(r.stdout.strip())

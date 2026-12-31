@@ -1727,8 +1727,22 @@ hazard; what it found and what was done:
   delete, `SED.arrRenum`; a name in a loaded JSON resolved to its number; "Play this section" loops without it), and
   the player: `PLAY.arr*` and `PLAY.go` the firmware's rules (test_web.mjs plays the arr_test.c song and gets the same
   bars), a Go button (key a), the pedal input's CC 29, the place and GO > on the view. Checked in headless Firefox:
-  the rows, Play it through, the hold, the go. **Not done yet**: `gp2song.py` writing the order from the markers,
-  `docs/ampero-setup.md` (a switch for CC 29), the site regenerated (`web/make_site.py`), and the unit.
+  the rows, Play it through, the hold, the go. **The leftovers, done 2026-12-29** (asked: "finish the arrangement mode
+  leftovers"): (1) `gp2song.py` writes the order (`convert`, `arr_entry`): every section of the file in its order an
+  entry of the section kept for it (a skipped repeat: the one it repeats; with --sections, a section left out: the
+  kept one with its body, else no entry), times = its bars over the kept pattern's (after the cuts to fit the sector),
+  and the way out when its bars end off the pattern and the section has a fill bar: the bar the fill starts in when
+  it takes the place of the last time's last bars (8 bars of a 2-bar pattern closed by a 1-bar fill: x4, fill from
+  bar 2), "end" when it follows whole times through (6 bars and a 2-bar fill on a 1-bar pattern: x6, fill at the end).
+  Two entries of one section in a row with a plain way between are one. Not whole times through: the nearest count
+  and a log line; over 32 entries: none, a log line. Fills inside a section of the file (a deviating bar that is not
+  its last) are not written: with a fill bar of its own an entry's fill is extra bars, which would not be the file's
+  bar count (chosen by Claude; the editor's nested fills are the place). The entries' bytes count in the fit
+  (`packed_size`). gp2song_test.py (the synthetic file's order, --sections, `arr_entry`'s four shapes),
+  midi2song_test.py (the bytes, last). (2) `docs/ampero-setup.md`, "A song played through: the go (CC 29)"; the
+  README's pedal table and a paragraph; CHANGELOG, Unreleased. (3) The site regenerated. **On the unit 2026-12-31**
+  (the user, the arrangement build with that day's USB HOST): "arrangement mode is working correctly". Not told
+  apart in that: CC 29 from the Ampero, an imported file's order against its recording.
   **A mode, the same evening** (the user, after the first install: "I want this to be a mode playing, 'arrangement' for
   example"; then "long press home to enable arrangement, there should be some UI element that indicates it is
   active", LIVE by default, CC 29 the next section in LIVE). `seq.c arr_mode`: 0 LIVE (the arrangement ignored: the

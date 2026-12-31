@@ -106,6 +106,30 @@ differently if the song needs it: CC 21 alone for a fill in any section (value 1
 leads off its bar), or CC 20 with the section you jump to most. Songs authored for this layout keep their sections in playing
 order and flag the outro (`"outro": true` in the JSON; the editor's Outro box).
 
+## A song played through: the go (CC 29)
+
+A song with an arrangement (the editor's Song tab, Arrangement; `"arrangement"` in the JSON; the importer writes the
+file's order) plays through by itself in **ARRANGEMENT mode: hold HOME on the FM-1's song screen** until it says
+ARRANGEMENT ON (the ARR badge by the song's number fills in). The FM-1 starts in LIVE mode at every power-on, and no
+MIDI message turns the mode: set it before the first song. The parts then follow each other as written, each its
+times through and its fills, and the last one's end is the stop. One switch is enough to play the song:
+
+| Switch | Channel | Command | Data | What the FM-1 does |
+| --- | --- | --- | --- | --- |
+| 1 | 16 | CC 29 | 0 | the go. Stopped: the song from its first part (after the count-in, if set). In a held part (a solo: LIVE says HOLD and GO > the next part's name): on to the next part when the section playing ends, through the part's own fill if it has one. In a counted part: the same, without waiting for its count |
+| 2 | 16 | CC 21 | 0 | a fill of your own, where none is written |
+| 3 | 16 | CC 21, CC 22 | 0, 127 | ending now: a fill, the flagged outro once, stop |
+| 4 | 16 | CC 23 | 0 | stop now |
+
+The go lands at the section's end, so it is not a switch to time to the beat: switches 6 and 7 (which send on the
+release) do for it. A go that comes too late for the part's written fill (in or past the bar it starts in) lets the
+section play once more, so the fill is heard. Every other switch keeps its meaning: a section asked for (CC 20, 27,
+24, 25, 28) lands as always and the arrangement goes on from that section's next place in the order; a section that
+is not in the order plays until the go, which starts the arrangement from its top.
+
+In LIVE mode, or with a song that has no arrangement, CC 29 is the next section (as CC 24): the same switch serves
+both kinds of song. Not tried yet with the Ampero (written 2026-12-29 from the firmware's tests).
+
 ## A set: patches in song order
 
 With one patch per song and the patch change sending PC n, stepping through the Ampero's patches walks
@@ -154,6 +178,8 @@ tablet beside the FM-1" has the steps.
 ## Still to try on the unit
 
 - The patch change: the song it loads (above).
+- The go (CC 29) from a footswitch in ARRANGEMENT mode: a song played through, a held part left on the go (above;
+  the mode itself works on the unit, the user, 2026-12-31).
 - The MIDI clock's START / STOP, and a loop against the drums (above).
 - **A slow drift of the loops against the drums** (the user, 2026-11-25, the 2026-11-22 build; the loops of
   2026-10-24 stayed in time): open, not investigated on the unit. First look at LIVE while it drifts (`ext`: the

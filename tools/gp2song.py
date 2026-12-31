@@ -32,6 +32,14 @@ shuffle) becomes the song's swing, 67 (2:1), on the 8ths ("swing_grid": "1/8", s
 hats on the 8ths shuffles; swing on the 16ths, the default, would move only the steps between them). The JSON is
 meant to be edited afterwards.
 
+The file's order is the song's "arrangement" (since 2026-12-29; fm1_song.py's docstring, the device's ARRANGEMENT
+mode, HOME held): every section of the file in its order, the skipped repeats too, as an entry of the section kept
+for it, "times" how often its pattern plays over the section's bars, and "fill" when the section ends on its fill
+(the fill bar in place of the pattern's last bars: the bar it starts in; after a whole number of times through:
+"end"). Two entries of one section in a row with no fill between them are one. A section that is not whole times
+through its pattern gets the nearest count and a line saying so; fills inside a section are not written (add them in
+the editor); more than 32 entries: no arrangement. In LIVE mode the device ignores it.
+
 A MIDI file goes the same way once read: the drums are the notes on channel 10 of any track (--track n takes
 one track's notes whatever their channel; a file without channel 10 notes gives a track named for drums or
 percussion, else a track whose notes all sit in the GM drum range with a kick or a snare among them); the tempo
@@ -77,6 +85,7 @@ MIDI_DRUM_NAMES = ("DRUM", "PERC", "KIT", "BATT", "SCHLAG")   # a track named so
 MIDI_MAX_BARS = 4096                          # a file is not read past this (a tick count gone wild)
 KIT_DEFAULT = 0                               # the song's kit: fm1_song.py KIT_DEFAULT, MULDJORD (46 until 2026-10-15: the GM kits went,
                                               # and a song still saying 46 is refused by the device, sng.c sng_read)
+ARR_MAX = 32                                  # entries an arrangement holds (sng.c SNG_ARR_MAX, fm1_song.py ARR_MAX)
 SHUFFLE_SWING = 67                            # a Guitar Pro triplet feel as the song's swing: 2:1, MPC 66.7 % (seq.c swing_units)
 
 
@@ -443,6 +452,33 @@ def body_key(sec):
                       sort_keys=True)
 
 
+def arr_entry(sec, bar_list):
+    """a section of the file as an arrangement's entry of the section kept for it (sec, the JSON's): (times, fill,
+    exact). times: how often sec's pattern plays over bar_list; fill: None, "end" or the bar its fill bar starts in,
+    when these bars end off the pattern and sec has a fill bar; exact: the entry plays as many bars as the file has"""
+    tps = QUARTER // (8 if sec["div"] == "1/32" else 4)
+    bars = [bar_hits(b, tps) for b in bar_list]
+    n = len(bars)
+    fit = collections.Counter(b[0] for b in bars if sec["steps"] % b[0] == 0)
+    if not fit:
+        return 1, None, False
+    spb = fit.most_common(1)[0][0]                 # the pattern's bars are this long
+    p = sec["steps"] // spb
+    rats, flams = sec.get("ratchets", {}), sec.get("flams", {})
+    pat = [{(i - a, l, v[i], rats[l][i] if l in rats and rats[l][i] != "." else "1", l in flams and flams[l][i] == "f")
+            for l, v in sec["lanes"].items() for i in range(a, a + spb) if v[i] != "."} for a in range(0, sec["steps"], spb)]
+    last = {(s, l, LEVEL_CHAR[lvl], str(rat), fl) for s, h in bars[-1][1] for l, (lvl, rat, fl) in h}
+    k = sec["fillbar"]["steps"] // spb if "fillbar" in sec else 0
+    if not (k and n > k and (bars[-1][0] != spb or last != pat[(n - 1) % p])):
+        k = 0                                      # (no fill bar, or these bars end on the pattern)
+    times = lambda m: min(255, max(1, round(m / p)))
+    if k and k <= p and n % p == 0:                # the fill in place of the last time's last bars
+        return times(n), p - k + 1, n // p <= 255
+    if k:                                          # the fill after the last time through (extra bars)
+        return times(n - k), "end", (n - k) % p == 0 and p <= n - k <= 255 * p
+    return times(n), None, n % p == 0 and n // p <= 255
+
+
 def auto_sections(all_bars, min_bars=4):
     """sections found from the drums alone (a file without markers): a run of bars that repeats a pattern of
     1..4 bars (fills allowed) is a section; runs of silence are dropped, short runs join their neighbour"""
@@ -567,6 +603,7 @@ def convert(source, sections=None, track=None, kit=KIT_DEFAULT, keep_duplicates=
         log(f"  no markers{' used' if auto and markers else ''}: {len(secs)} sections found from the drums (bars that repeat a pattern); rename them in the JSON")
     else:
         secs = sections_of(bars, markers)
+    file_secs, where = secs, {}                    # every section of the file, and the kept one each became (by first bar)
     if wanted:
         by_name = {n: x for x in secs for n in [x[0]]}
         missing = [w for w in wanted if w not in by_name]
@@ -574,6 +611,7 @@ def convert(source, sections=None, track=None, kit=KIT_DEFAULT, keep_duplicates=
             raise ValueError(f"no section {', '.join(missing)}; the file has: {', '.join(n for n, _, _, _ in secs)}")
         secs = [by_name[w] for w in wanted]
     out, src, seen, skipped = [], [], {}, []      # src: each kept section's (bars, outro), for the cuts below
+    keys = []                                      # each kept section's body, for the arrangement
     for sname, sbars, first, last in secs:
         outro = any(sname.startswith(w) for w in OUTRO_NAMES)
         sec, p, score, has_fill, dropped = make_section(sname, sbars, outro)
@@ -589,8 +627,11 @@ def convert(source, sections=None, track=None, kit=KIT_DEFAULT, keep_duplicates=
                 skipped.append(f"{sname} (bars {first}-{last}: as {kept['name']}, whose fill it gives)")
             else:
                 skipped.append(f"{sname} (bars {first}-{last}: as {kept['name']})")
+            where[first] = seen[key]
             continue
         seen[key] = len(out)
+        where[first] = len(out)
+        keys.append(key)
         hits = sum(c != "." for v in sec["lanes"].values() for c in v)
         log(f"  {sname:12s} bars {first:3d}-{last:3d}: pattern {p} bar{'s' if p > 1 else ''} ({score:.0%} of {len(sbars)}), "
             f"{sec['steps']} steps {sec['div']}{' in ' + sec['time'] if 'time' in sec else ''}, {hits} hits"
@@ -608,10 +649,21 @@ def convert(source, sections=None, track=None, kit=KIT_DEFAULT, keep_duplicates=
         log(f"  more than {SNG_SECTIONS} sections: dropped " + ", ".join(out[i]["name"] for i in sorted(drop)) + " (--sections picks)")
         out = [s for i, s in enumerate(out) if i not in drop]
         src = [s for i, s in enumerate(src) if i not in drop]
+        new = {i: k for k, i in enumerate(i for i in range(len(keys)) if i not in drop)}
+        where = {f: new.get(i) for f, i in where.items()}
+        keys = [k for i, k in enumerate(keys) if i not in drop]
+    for sname, sbars, first, last in file_secs:    # the file's sections left out (--sections): the kept one with their body
+        if first not in where:
+            sec = make_section(sname, sbars, any(sname.startswith(w) for w in OUTRO_NAMES))[0]
+            if sbars[0].bpm and sbars[0].bpm != tempo and 40 <= sbars[0].bpm <= 240:
+                sec["bpm"] = sbars[0].bpm
+            key = body_key(sec)
+            where[first] = keys.index(key) if key in keys else None
+    narr = min(ARR_MAX, len(file_secs))            # the arrangement's entries, at most (its bytes count below)
     # the packed song must fit its flash sector: the longest patterns give way (4 bars -> 2 -> 1). Sections are
     # found by index: their names are the markers cut to 12 characters, so two may share one
     def packed_size(secs_):                        # as tools/fm1_song.py packs it: 2 bytes a step and a byte a hit (the fill
-        return 32 + sum(18 + (x["steps"] + 3) // 4 + 2 * x["steps"] + sum(c != "." for v in x["lanes"].values() for c in v)   # bar's too)
+        return 34 + 3 * narr + sum(18 + (x["steps"] + 3) // 4 + 2 * x["steps"] + sum(c != "." for v in x["lanes"].values() for c in v)   # bar's too)
                         + ("bpm" in x)
                         + (1 + 2 * x["fillbar"]["steps"] + sum(c != "." for v in x["fillbar"]["lanes"].values() for c in v) if "fillbar" in x else 0)
                         for x in secs_)
@@ -638,6 +690,31 @@ def convert(source, sections=None, track=None, kit=KIT_DEFAULT, keep_duplicates=
             spec["swing_grid"] = "1/8"
         keys = '"swing", "swing_grid": "1/8"' if feel == "eighth" else '"swing"'
         log(f"  triplet feel ({feel}s) in the score: swing {SHUFFLE_SWING} on the {'8ths' if feel == 'eighth' else '16ths'} ({keys} in the JSON)")
+    # the arrangement: the file's order (2026-12-29), each of its sections an entry of the section kept for it
+    arr, notes = [], []
+    names = [s["name"].upper() for s in out]
+    for sname, sbars, first, last in file_secs:
+        i = where.get(first)
+        if i is None:
+            notes.append(f"{sname} (bars {first}-{last}) left out: no section kept for it")
+            continue
+        times, fill, exact = arr_entry(out[i], sbars)
+        if not exact:
+            notes.append(f"{sname} (bars {first}-{last}): {len(sbars)} bars are not whole times through {out[i]['name']}'s pattern, {times} written")
+        if arr and arr[-1][0] == i and arr[-1][2] is None and arr[-1][1] + times <= 255:
+            arr[-1] = (i, arr[-1][1] + times, fill)    # (the same section again, no fill between: one entry)
+        else:
+            arr.append((i, times, fill))
+    if len(arr) > ARR_MAX:
+        log(f"  no arrangement: the file's order is {len(arr)} entries, more than {ARR_MAX} (write one in the editor)")
+    elif arr:
+        spec["arrangement"] = [{"section": names[i] if names.count(names[i]) == 1 else i, "times": times,
+                                **({"fill": fill} if fill else {})} for i, times, fill in arr]
+        log("  arrangement (the file's order; ARRANGEMENT mode plays it, HOME held): "
+            + ", ".join(f"{out[i]['name']} x{times}" + (" fill at the end" if fill == "end" else f" fill from bar {fill}" if fill else "")
+                        for i, times, fill in arr) + ", stop")
+        for nt in notes:
+            log(f"    {nt}")
     if detail:
         spec["bars"] = [bar_strings(b) for b in bars]
         spec["ranges"] = [{"name": n, "first": first, "last": last} for n, _, first, last in secs]

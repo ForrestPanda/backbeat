@@ -94,6 +94,7 @@ Footswitches send MIDI on channel 16 (default) to the TRS jack or over USB:
 | CC 28, value n | the break: section n through its break, when the section playing ends (as CC 20; with CC 21 on the switch: the fill, then the break); the section playing too. Value 127 (not a section): the section playing's, so one switch serves every song. No break written: its entry; neither: a bar of rest. Stopped: start with it |
 | CC 23 | stop now |
 | CC 24 / CC 25 | next / previous section (empty ones skipped, wrapping), as CC 20; stopped: the first / the last |
+| CC 29 | the go, in ARRANGEMENT mode (below): the arrangement's next part when the section playing ends; stopped: the song from its first part. In LIVE mode, or a song without an arrangement: the next section, as CC 24 |
 | CC 26 | tap tempo (on the device: the last black key, F#5, on LIVE; the ending is C#5 or D#5 there) |
 | PC 0..15 | load your song in slot 1..16: stopped, its tempo and kit now and its first section cued; playing, with the next section |
 | PC 16..31 | load factory groove 1..16 (the same way) |
@@ -104,6 +105,18 @@ clicks one or two bars at the song's tempo (the metronome's voice, the first bea
 the loop starts with that section. CC 23 cancels it; another section pressed meanwhile only changes what starts.
 `python3 tools/fm1_song.py --count-in 1`, the Song editor tab's pedal row, or SETUP > PEDAL on the device; hear it with
 `fm1_render.py --count-in 1`.
+
+**A song played through: the arrangement.** A song can carry its order: up to 32 parts, each a section, how many
+times its pattern plays (or **hold**: until the go, for a solo whose length is decided on stage), the way into the next
+part (plain, the section's fill at the end, or its fill from a bar of the last time through), and fills inside it (on
+repetition X or every Nth, at a bar if wanted). The editor's Song tab has it under Arrangement, with "Play it
+through"; in the JSON it is `"arrangement"` (`tools/fm1_song.py`'s docstring); the importer writes the file's order
+(each of the file's sections an entry, the repeats of a section too, its times through and its closing fill).
+The device plays it in **ARRANGEMENT mode: HOME held on the song screen** (ARR by the song's number, filled when the
+song has an arrangement; LIVE mode at every power-on, where the sections loop as ever). LIVE shows the place,
+"PART 2/5" and "2 OF 3" or HOLD, and where the go leads. The last part's end is the stop. The pedal keeps every
+meaning: a section asked for lands as it does and the arrangement goes on from that section's next place in the
+order. Firmware after 0.9.6; an older one plays such a song with its sections looping.
 
 **Entries and breaks.** A section can carry an entry and a break: one to fifteen bars (255 steps; one to four until
 2026-11-08), silence too, played

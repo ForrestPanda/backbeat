@@ -219,6 +219,7 @@ def main():
         import gp2song                                 # the editor's call: convert() with no kit (2026-10-19: it said 46,
         direct = gp2song.convert(gpf, log=lambda *a: None)   # MULDJORD's index before 2026-10-15, and the device refused the song)
         assert direct["kit"] == spec["kit"] == fm1_song.KIT_DEFAULT == 0, (direct["kit"], spec["kit"])
+        picked = gp2song.convert(gpf, sections="Chorus,Verse", log=lambda *a: None)   # --sections: the file's order still, the
     names = [s["name"] for s in spec["sections"]]
     assert names == ["VERSE", "CHORUS", "OUTRO"], names
     assert spec["bpm"] == 120
@@ -245,8 +246,16 @@ def main():
     assert c["lanes"]["OPENHAT"] == "x.x.x.x.x.x.x.x.", c["lanes"]["OPENHAT"]
     assert o.get("outro") is True and o["steps"] == 16 and o["lanes"]["CRASH"][0] == "x", o
     assert "VERSE 2" not in names
+    # the file's order as the arrangement (2026-12-29): the verse's 8 bars four times through its 2 bars, its fill in
+    # place of the last one; the repeat of the verse (skipped as a section) an entry of VERSE, no fill there
+    assert spec["arrangement"] == [{"section": "VERSE", "times": 4, "fill": 2}, {"section": "CHORUS", "times": 4},
+                                   {"section": "OUTRO", "times": 2}, {"section": "VERSE", "times": 2}], spec["arrangement"]
+    assert direct["arrangement"] == spec["arrangement"] and "VERSE x4 fill from bar 2, CHORUS x4, OUTRO x2, VERSE x2, stop" in r.stdout, r.stdout
+    assert [s["name"] for s in picked["sections"]] == ["CHORUS", "VERSE"], picked["sections"]   # outro (not kept) left out
+    assert picked["arrangement"] == [{"section": "VERSE", "times": 4, "fill": 2}, {"section": "CHORUS", "times": 4},
+                                     {"section": "VERSE", "times": 2}], picked["arrangement"]
     blob = fm1_song.pack(spec)
-    assert blob[:4] == b"SNG2" and len(blob) < 3800
+    assert blob[:4] == b"SNG2" and len(blob) < 3800 and blob[23] & 4
     print(f"gp2song: verse (2-bar pattern, a fill bar of its own), chorus (accent, flam, tambourine), outro, duplicate skipped, {len(blob)} bytes packed PASS")
     with tempfile.TemporaryDirectory() as d:
         gpf = os.path.join(d, "odd.gp4")
@@ -307,6 +316,18 @@ def main():
     sec, p, score, nfill, _ = gp2song.make_section("JAM", varied, False)
     assert score < gp2song.MATCH and nfill == 1 and sec["fillbar"]["steps"] == 16, (p, score, nfill)
     print("gp2song: the deviating bars at a section's end as a 2-bar fill; a section of variations keeps one bar PASS")
+
+    # an arrangement's entry from a section's bars (2026-12-29): a 2-bar fill after six times through a 1-bar pattern is
+    # "end" (extra bars); the same section again without its fill, plain; five bars of a 2-bar pattern, the nearest
+    # count and not exact; a 1-bar fill closing a 2-bar pattern's fourth time, from bar 2
+    sec = gp2song.make_section("VERSE", [bar_of(groove)] * 6 + [bar_of(lead), bar_of(roll)], False)[0]
+    assert gp2song.arr_entry(sec, [bar_of(groove)] * 6 + [bar_of(lead), bar_of(roll)]) == (6, "end", True)
+    assert gp2song.arr_entry(sec, [bar_of(groove)] * 5) == (5, None, True)
+    two = gp2song.make_section("CHORUS", [bar_of(groove), bar_of(lead)] * 3 + [bar_of(groove), bar_of(roll)], False)[0]
+    assert two["steps"] == 32 and two["fillbar"]["steps"] == 16, two
+    assert gp2song.arr_entry(two, [bar_of(groove), bar_of(lead)] * 3 + [bar_of(groove), bar_of(roll)]) == (4, 2, True)
+    assert gp2song.arr_entry(two, [bar_of(groove), bar_of(lead)] * 2 + [bar_of(groove)]) == (2, None, False)
+    print("gp2song: an arrangement's entry: the times through, the fill at the end or from its bar, a count that is not whole PASS")
 
 
 def make_many_song():
