@@ -205,6 +205,9 @@
   .plive { background: #000; border: 1px solid var(--line); padding: 10px 12px 12px; margin: 0 0 12px; }
   .plive-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; color: var(--fg); }
   .plive-head #pl-bpm { font-size: 28px; color: var(--fg2); }
+  .arrbadge { padding: 0 6px; margin-left: 8px; color: var(--dim); border: 1px solid var(--dim); background: none; }   /* arrangement mode: off */
+  .arrbadge[aria-pressed="true"] { color: var(--dim); border-color: var(--fg2); }   /* on, the song without one: framed */
+  .arrbadge[aria-pressed="true"].has { color: #000; background: var(--trk); border-color: var(--trk); }   /* on, the song plays it through */
   /* the tempo, changed here as KNOB 1 on the device: - / + a BPM, the number typed, tap (the pedal's CC 26); greyed
      while a MIDI clock drives the player */
   .plive-tempo { display: flex; align-items: center; gap: 6px; }
@@ -222,6 +225,9 @@
   .plive-bar { color: var(--fg2); margin: 4px 0; min-height: 1.2em; }
   .plive-bar.count { color: var(--t3); }
   .plive-bar.fill { color: var(--t4); }                    /* a fill bar of its own: its bars, in the fill's colour */
+  .plive-barline { display: flex; justify-content: space-between; gap: 12px; }   /* the bar, and the arrangement's place at its right */
+  .plive-arr { color: var(--dim); margin: 4px 0; white-space: nowrap; }
+  .plive-arr .hold { color: var(--t3); }                   /* HOLD: until the go (CC 29), amber as the device's */
   .plive-prog { position: relative; height: 8px; background: var(--s2); margin: 4px 0 8px; }
   .plive-prog b { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--t4); }
   .plive-prog s { position: absolute; top: -2px; bottom: -2px; width: 1px; background: #000; }
@@ -265,7 +271,7 @@
   body.live .plive-tempo button { min-width: 64px; min-height: 56px; font-size: 30px; line-height: 34px; } body.live .plive-tempo #pl-tap { font-size: 24px; }
   body.live .plive-beats i { height: 18px; }
   body.live .plive-sec { font-size: 76px; line-height: 84px; min-height: 84px; }
-  body.live .plive-bar, body.live .plive-state { font-size: 26px; line-height: 32px; min-height: 32px; }
+  body.live .plive-bar, body.live .plive-arr, body.live .plive-state { font-size: 26px; line-height: 32px; min-height: 32px; }
   body.live .plive-prog { height: 14px; }
   body.live .plive-tiles { gap: 10px; }
   body.live .plive-tiles button { font-size: 28px; line-height: 34px; min-height: 92px; padding: 10px 14px; }
@@ -337,6 +343,14 @@
   /* ---- the setlist's slots, settings ---- */
   .slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
   .sedchips button[aria-pressed="true"] { background: var(--trk); color: #000; }
+  .sedarr summary { cursor: pointer; }
+  .sedarr ol { margin: 4px 0; padding-left: 2.2em; }
+  .sedarr li { margin: 3px 0; }
+  .sedarr li > * { margin-right: 6px; }
+  .sedarr li.on { color: var(--t3); }                      /* the entry the player is in */
+  .sedarr .sedfills { margin: 3px 0 6px 1em; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }   /* its fills, one per line (2026-11-30) */
+  .sedarr .sedfillshead { margin-left: 1em; }               /* "fills:" and "+ fill" on the row's line, the fills under it */
+  .sedarr .sedfill { display: inline-flex; gap: 3px; padding: 2px 4px; border: 1px solid var(--dim); }
   /* the pen and the fill mark: the chosen one painted as the cells it draws */
   #sed-pen button, #sed-mark button { border: 2px solid transparent; }
   #sed-pen button[aria-pressed="true"] { background: var(--trk); color: #000; border-color: var(--fg); font-weight: bold; }
@@ -458,7 +472,7 @@
     body.live .plive-tempo #pl-tap { font-size: 16px; }
     body.live .plive-beats { margin: 8px 0; } body.live .plive-beats i { height: 14px; }
     body.live .plive-sec { font-size: 52px; line-height: 58px; min-height: 58px; }
-    body.live .plive-bar, body.live .plive-state { font-size: 20px; line-height: 26px; min-height: 26px; margin: 2px 0; }
+    body.live .plive-bar, body.live .plive-arr, body.live .plive-state { font-size: 20px; line-height: 26px; min-height: 26px; margin: 2px 0; }
     body.live .plive-prog { height: 10px; margin: 4px 0 6px; }
     body.live .plive-tiles { gap: 6px; }
     body.live .plive-tiles button, body.live .plive-tiles.rows-1 button { font-size: 18px; line-height: 22px; min-height: 66px; padding: 8px 8px;
@@ -613,6 +627,13 @@
           <p class="bar"><label><span data-t="sedNotes"></span><br><textarea id="sed-notes" rows="2" maxlength="255" spellcheck="false" style="width: 100%; max-width: 44em; vertical-align: top"></textarea></label>
             <div class="sednote-prev dim" id="sed-notes-prev" hidden></div>
             <span class="dim" data-t="sedNotesHelp"></span></p>
+          <details class="bar sedarr" id="sed-arr">   <!-- the arrangement (2026-11-28): the song played through -->
+            <summary id="sed-arr-sum"></summary>
+            <p class="dim" data-t="sedArrHelp"></p>
+            <ol id="sed-arr-rows"></ol>
+            <p><button id="sed-arr-add" data-t="sedArrAdd"></button> <button id="sed-arr-play" data-t="sedArrPlay"></button>
+              <button id="sed-arr-clear" class="warn" data-t="sedArrClear"></button></p>
+          </details>
           <div class="bar sedchips" id="sed-chips"></div>
           <p class="bar"><input id="sed-secname" type="text" maxlength="12" size="12" spellcheck="false">
             <label><span data-t="sedBars"></span> <select id="sed-nbars"></select></label>
@@ -685,11 +706,11 @@
           <p class="dim" data-t="playCheatNote"></p>
         </details>
         <div class="plive" id="play-live">   <!-- the device's LIVE screen, for the player: as you hear it -->
-          <div class="plive-head"><span id="play-song"></span>
+          <div class="plive-head"><span><span id="play-song"></span> <button id="play-arr" class="arrbadge" aria-pressed="false">ARR</button></span>
             <span class="plive-tempo"><button id="pl-bpm-dn" title="-1 BPM">&minus;</button><input id="pl-bpm" type="number" min="40" max="240" inputmode="numeric" disabled><span id="pl-bpm-unit">BPM</span><button id="pl-bpm-up" title="+1 BPM">+</button><button id="pl-tap" data-t="playTap"></button></span></div>
           <div class="plive-beats" id="pl-beats"></div>
           <div class="plive-sec" id="pl-sec"></div>
-          <div class="plive-bar" id="pl-bar"></div>
+          <div class="plive-barline"><div class="plive-bar" id="pl-bar"></div><div class="plive-arr" id="pl-arr"></div></div>
           <div class="plive-prog" id="pl-prog"><b></b></div>
           <div class="plive-state" id="pl-state"></div>
           <div class="plive-tiles" id="play-secs"></div>
@@ -697,7 +718,7 @@
         </div>
         <div id="play-bar">   <!-- the transport: the pedal's buttons, play (the device's PLAY key) and stop under them -->
           <div class="ptrans five"><button id="play-prev" data-t="playPrev"></button><button id="play-fill" data-t="playFill"></button><button id="play-fillnext" data-t="playFillNext"></button><button id="play-fillend" data-t="playFillEnd"></button><button id="play-next" data-t="playNext"></button></div>
-          <div class="ptrans four"><button id="play-play" class="pri" data-t="playPlay"></button><button id="play-stop" class="warn" data-t="playStop"></button><button id="play-break" data-t="playBreak"></button><button id="play-end" data-t="playEnd"></button></div>
+          <div class="ptrans five"><button id="play-play" class="pri" data-t="playPlay"></button><button id="play-stop" class="warn" data-t="playStop"></button><button id="play-break" data-t="playBreak"></button><button id="play-end" data-t="playEnd"></button><button id="play-go" data-t="playGo"></button></div>
           <p class="bar"><label><span data-t="pedalCount"></span> <select id="play-count"></select></label>
             <label><span data-t="playHum"></span> <select id="play-hum"></select></label></p>
         </div>
@@ -2291,6 +2312,43 @@ const SNG = {
     }
     return body;
   },
+  /* the arrangement (2026-11-28, sng.c SNG_H_ARR; tools/fm1_song.py "arrangement"): the song played through, up to
+     ARR_MAX entries of {section: its number from 0 or its name, times: 1..255 or "hold" (until the pedal's go, CC 29),
+     fill: left out (plain at the section's end), "end" (its fill after its last time through) or a bar b (the fill
+     from bar b of its last time)}. arrOf: [{sec, times (0 held), way (0 plain, 1 the fill at the end, 2 from a bar),
+     bar, fills}]; throws on a bad one; [] for none. An entry's "fills" (2026-11-30): fills inside it without a change,
+     [{rep: X} or {every: N}, and bar: Y if wanted], as the section's own kind of fill (sng.c, pedal.c arr_fill_arm):
+     fills [{n, bar, every}] */
+  ARR_MAX: 32, EVT_MAX: 64,
+  arrOf(spec) {
+    const arr = spec.arrangement;
+    if (!arr || (Array.isArray(arr) && !arr.length)) return [];
+    if (!Array.isArray(arr) || arr.length > SNG.ARR_MAX) throw new Error(`arrangement: a list of 1 to ${SNG.ARR_MAX} entries`);
+    const secs = spec.sections || [], names = secs.map((x, i) => String(x.name || `PART ${i + 1}`).slice(0, 12).toUpperCase());
+    return arr.map((e0, i) => {
+      const e = e0 && typeof e0 === "object" ? e0 : { section: e0 };
+      const k = typeof e.section === "number" ? e.section : names.indexOf(String(e.section).toUpperCase());
+      if (!(Number.isInteger(k) && k >= 0 && k < secs.length)) throw new Error(`arrangement ${i + 1}: no section ${JSON.stringify(e.section)}`);
+      const times = e.times == null ? 1 : e.times === "hold" ? 0 : Math.round(+e.times);
+      if (!(times >= 0 && times <= 255)) throw new Error(`arrangement ${i + 1}: times must be 1..255 or "hold"`);
+      const fills = (e.fills || []).map((x) => {
+        if (!x || typeof x !== "object" || ("rep" in x) === ("every" in x)) throw new Error(`arrangement ${i + 1}: a fill is {rep: X} or {every: N}, with bar if wanted`);
+        const n = Math.round(+(x.rep ?? x.every)), bar = Math.round(+(x.bar || 0));
+        if (!(n >= 1 && n <= 255 && bar >= 0 && bar <= 127)) throw new Error(`arrangement ${i + 1}: a fill's repetition (or N) is 1..255, its bar 1..127`);
+        return { n, bar, every: "every" in x };
+      });
+      const f = e.fill;
+      if (f == null || f === false || f === "plain" || f === "") return { sec: k, times, way: 0, bar: 0, fills };
+      if (f === "end") return { sec: k, times, way: 1, bar: 0, fills };
+      const b = Math.round(+f);
+      if (!(b >= 1 && b <= 255)) throw new Error(`arrangement ${i + 1}: fill must be "end", a bar from 1, or left out`);
+      return { sec: k, times, way: 2, bar: b, fills };
+    });
+  },
+  arrJson(list) {                                  /* arrOf's form -> the JSON's (sections by number) */
+    return list.map((e) => ({ section: e.sec, times: e.times ? e.times : "hold", ...(e.way === 1 ? { fill: "end" } : e.way === 2 ? { fill: e.bar } : {}),
+      ...(e.fills && e.fills.length ? { fills: e.fills.map((x) => ({ [x.every ? "every" : "rep"]: x.n, ...(x.bar ? { bar: x.bar } : {}) })) } : {}) }));
+  },
   /* the JSON (tools/fm1_song.py's form) -> the packed song; throws on a bad song */
   pack(spec) {
     const secs = spec.sections || [];
@@ -2301,9 +2359,10 @@ const SNG = {
     const swingGrid = spec.swing_grid == null || spec.swing_grid === "" ? "1/16" : String(spec.swing_grid);
     if (!SNG.SWING_GRIDS.includes(swingGrid)) throw new Error(`swing_grid must be one of ${SNG.SWING_GRIDS.join(" ")}`);
     const songNote = SNG.noteBytes(spec.notes, "song");   /* the song's note, after the sections (2026-11-02) */
+    const arr = SNG.arrOf(spec);                     /* the arrangement, last (2026-11-28) */
     const out = [...SNG.MAGIC, ...SNG.str12(String(spec.name || "SONG")), bpm & 0xFF, (bpm >> 8) & 0xFF, kit & 0xFF, swing,
       Math.round(spec.drum_level == null ? 100 : +spec.drum_level) & 0xFF, Math.round(spec.drum_reverb == null ? 20 : +spec.drum_reverb) & 0xFF, secs.length,
-      SNG.SWING_GRIDS.indexOf(swingGrid) | (songNote.length ? 2 : 0), 0, 0, 0, 0, 0, 0, 0, 0];
+      SNG.SWING_GRIDS.indexOf(swingGrid) | (songNote.length ? 2 : 0) | (arr.length ? 4 : 0), 0, 0, 0, 0, 0, 0, 0, 0];
     secs.forEach((sec, k) => {
       const name = String(sec.name || `PART ${k + 1}`), steps = Math.round(+sec.steps || 16), div = sec.div || "1/16";
       if (!(steps >= 1 && steps <= SNG.NSTEP)) throw new Error(`${name}: steps must be 1..${SNG.NSTEP}`);
@@ -2368,6 +2427,13 @@ const SNG = {
       out.push(...SNG.str12(name), steps, SNG.DIVS.indexOf(div), flags, meter, size & 0xFF, size >> 8, ...body);
     });
     if (songNote.length) out.push(songNote.length, ...songNote);
+    if (arr.length) {                                /* the entries, then their fills (a count, then entry, N, bar | every) */
+      out.push(arr.length);
+      for (const e of arr) out.push(e.sec | (e.way << 4), e.times, e.bar);
+      const ev = arr.flatMap((e, i) => e.fills.map((x) => [i, x.n, x.bar | (x.every ? 0x80 : 0)]));
+      if (ev.length > SNG.EVT_MAX) throw new Error(`arrangement: at most ${SNG.EVT_MAX} fills a song`);
+      out.push(ev.length, ...ev.flat());
+    }
     if (out.length > SNG.MAX) throw new Error(`the packed song is ${out.length} bytes; at most ${SNG.MAX} (fewer or shorter sections)`);
     return Uint8Array.from(out);
   },
@@ -2449,6 +2515,25 @@ const SNG = {
       h.noteOff = pos;
       pos += 1 + b[pos];
     }
+    if (b[23] & 4) {                               /* the arrangement, last (2026-11-28; sng.c's check) */
+      const c = pos < b.length ? b[pos] : 0;
+      if (!c || c > SNG.ARR_MAX || pos + 2 + 3 * c > b.length) return null;
+      h.arr = [];
+      for (let i = 0; i < c; i++) {
+        const q = pos + 1 + 3 * i, sec = b[q] & 15, way = b[q] >> 4;
+        if (sec >= h.nsec || way > 2 || (way === 2 && !b[q + 2])) return null;
+        h.arr.push({ sec, times: b[q + 1], way, bar: way === 2 ? b[q + 2] : 0, fills: [] });
+      }
+      pos += 1 + 3 * c;
+      const ne = b[pos];                             /* the fills (2026-11-30) */
+      if (ne > SNG.EVT_MAX || pos + 1 + 3 * ne > b.length) return null;
+      for (let i = 0; i < ne; i++) {
+        const q = pos + 1 + 3 * i;
+        if (b[q] >= c || !b[q + 1]) return null;
+        h.arr[b[q]].fills.push({ n: b[q + 1], bar: b[q + 2] & 0x7F, every: !!(b[q + 2] & 0x80) });
+      }
+      pos += 1 + 3 * ne;
+    }
     h.bytes = pos;
     return h;
   },
@@ -2510,6 +2595,7 @@ const SNG = {
       }
       spec.sections.push(sec);
     }
+    if (h.arr) spec.arrangement = SNG.arrJson(h.arr);
     return spec;
   },
   hits(b, h) {                                     /* the hits of every section (its fill bar's, entry's, break's too) */
@@ -2561,6 +2647,14 @@ const SNG = {
       if (hd[23] & 2) {                                 /* the song's note after the sections (2026-11-02): its length */
         const nb = await SNG.bytes(rq, SNG.obj(k), pos, 1);
         if (nb && nb[0]) pos += 1 + nb[0];
+      }
+      if (hd[23] & 4) {                                 /* the arrangement, last (2026-11-28): its count */
+        const nb = await SNG.bytes(rq, SNG.obj(k), pos, 1);
+        if (nb && nb[0]) {
+          sum.arr = nb[0]; pos += 1 + 3 * nb[0];
+          const ne = await SNG.bytes(rq, SNG.obj(k), pos, 1);   /* (its fills' count, then theirs) */
+          pos += 1 + 3 * (ne ? ne[0] : 0);
+        }
       }
       sum.bytes = pos;
       out.push(sum);
@@ -2670,10 +2764,116 @@ const PLAY = {
     R.lastL = l;
     return l;
   },
-  create(spec, countIn = 0) {                        /* countIn: bars of clicks before a start from stopped (the device's setting) */
+  create(spec, countIn = 0, arrMode = false) {       /* countIn: bars of clicks before a start from stopped (the device's setting);
+                                                        arrMode: arrangement mode (2026-11-28; seq.c arr_mode, HOME held) */
     return { spec, sec: -1, cur: null, step: 0, pos: 0, bar: 0, req: -1, brk: false, eb: null, ebN: 0, ebB: 0, ebBrk: false, atEnd: false, fill: false, fillBars: 0, fillWait: 0, fillAt: -1, nextBar: false,
              endReq: 0, endBars: 0, endEb: false, playing: false, stopped: false, countIn, counting: 0, ciNum: 4, ciDen: 4, bpm: spec.bpm,
-             songBpm: spec.bpm, secBpm: false, swing: +spec.swing || 0, swing8: spec.swing_grid === "1/8" };
+             songBpm: spec.bpm, secBpm: false, swing: +spec.swing || 0, swing8: spec.swing_grid === "1/8",
+             arrMode: !!arrMode, arr: arrMode ? PLAY.arrList(spec) : [], arrPos: -1, arrCyc: -1, arrLast: Infinity, arrCued: false, arrSame: false,
+             arrSeek: -1, arrNoCount: false, arrDefer: false };
+  },
+  /* ---- the arrangement (2026-11-28; pedal.c arr_*, the same rules): the song's entries in order (SNG.arrOf), each its
+     section's pattern its times or held until the go (CC 29), its way into the next: plain, its fill at the end (a
+     fill bar of its own after its last bar; none: fill mode in its last bar), its fill from bar b; the change after the
+     fill; the last entry's end the stop. A section asked for lands as ever and the arrangement follows (the entry naming
+     it next, wrapping; none: it waits until the go). arrPos: the entry playing (-1 none); arrCyc: its pattern's times
+     begun, less one (-1 none yet); arrLast: the one that is its last (Infinity: held); arrCued: its change cued;
+     arrSame: the next entry is the section playing, taken at the pattern's next top */
+  arrList(spec) { try { return SNG.arrOf(spec); } catch (e) { return []; } },
+  /* arrangement mode turned (pedal.c arr_mode_set): on, the arrangement from the section playing, or stopped its first
+     entry's section cued (shown); off, LIVE: what it cued (the next entry, the stop) dropped. st.arr: the entries played
+     (none with the mode off: the sections loop, the go is the next section) */
+  arrModeSet(st, on) {
+    if (!on) {
+      if (st.arrCued && !st.arrSame && st.req >= 0) { st.req = -1; st.atEnd = false; }
+      else if (st.arrCued && !st.arrSame && st.endBars && !st.endReq) { st.endBars = 0; st.atEnd = false; }
+      st.arrMode = false; st.arr = []; PLAY.arrReset(st);
+      return;
+    }
+    st.arrMode = true; st.arr = PLAY.arrList(st.spec); PLAY.arrReset(st);
+    if (st.arr.length && st.playing && !st.counting && st.sec >= 0 && st.req < 0 && !st.cur) PLAY.arrLand(st, st.sec);
+  },
+  arrReset(st) { st.arrPos = -1; st.arrCyc = -1; st.arrLast = Infinity; st.arrCued = false; st.arrSame = false; st.arrSeek = -1; st.arrNoCount = false; st.arrDefer = false; },
+  arrSet(st, j) { const t = st.arr[j].times; PLAY.arrReset(st); st.arrPos = j; st.arrLast = t ? t - 1 : Infinity; },
+  /* a fill of the entry's on this time through (2026-11-30; at its top; pedal.c arr_fill_arm), as the section's kind:
+     marks, fill mode from bar b (0: its last) to the end; a fill bar of its own after it (b 0, extra bars, the pattern
+     from its top: the next time) or inserted before bar b (the pattern on from bar b after it: arrSeek, PLAY.bar) */
+  arrFillArm(st, b) {
+    const s = PLAY.playing(st), n = PLAY.curBars(st);
+    let y;
+    if (!s.fillbar) y = b && b - 1 < n ? b - 1 : n - 1;
+    else if (!b) { st.fillWait = n; return; }
+    else { y = b - 1 < n ? b - 1 : n - 1; st.arrSeek = y; }
+    if (!y) { st.fill = true; st.fillBars = PLAY.fillBars(s, st.bar); st.fillAt = -1; }
+    else st.fillWait = y;
+  },
+  arrEvent(st) {                                   /* the entry's fill for this time (the repetition, or every Nth; the first) */
+    const r = st.arrCyc + 1, f = st.fill || st.fillWait || st.arrSeek >= 0 ? null : st.arr[st.arrPos].fills.find((x) => (x.every ? r % x.n === 0 : r === x.n));
+    if (f) PLAY.arrFillArm(st, f.bar);
+  },
+  arrLand(st, k) {
+    const n = st.arr.length;
+    for (let i = 1; i <= n; i++) { const j = (st.arrPos + i + n) % n; if (st.arr[j].sec === k) { PLAY.arrSet(st, j); return; } }
+    PLAY.arrReset(st);
+  },
+  arrFinal(st, mid) {                              /* the entry's last time through: its fill armed, the next cued or the stop */
+    const e = st.arr[st.arrPos], s = PLAY.playing(st), n = PLAY.curBars(st), c = st.bar % n;
+    let way = st.fill || st.fillWait ? 0 : e.way, f = -1;   /* (a fill asked for already: it is the way out) */
+    if (way === 1 && !s.fillbar) f = n - 1;
+    else if (way === 2) f = Math.min(e.bar - 1, n - 1);
+    if (f >= 0 && (c > f || (mid && c === f))) { st.arrLast = st.arrCyc + 1; return; }   /* too late for its fill: the next time */
+    if (way === 1 && s.fillbar) PLAY.fillNext(st, "end");
+    else if (f >= 0 && f === c) { st.fill = true; st.fillBars = PLAY.fillBars(s, st.bar); st.fillAt = -1; }
+    else if (f >= 0) st.fillWait = f - c;
+    st.arrCued = true;
+    if (st.arrSeek >= 0) { st.arrDefer = true; return; }   /* (a fill inserted in this time: the change after the whole) */
+    PLAY.arrCue(st);
+  },
+  arrCue(st) {                                     /* the change cued: the next entry (the same section: at the next top), or the stop */
+    const n = PLAY.curBars(st);
+    if (st.arrPos + 1 < st.arr.length) {
+      const k = st.arr[st.arrPos + 1].sec;
+      if (k === st.sec && !st.cur) st.arrSame = true;
+      else PLAY.request(st, k);
+    } else { st.req = -1; st.atEnd = !st.fill && !st.fillWait; st.endBars = (Math.floor(st.bar / n) + 1) * n; }   /* the stop */
+  },
+  arrBar(st, landed) {                             /* each bar line (PLAY.bar's end): the count, the last time's change */
+    if (!st.arr.length) return;
+    if (landed >= 0) PLAY.arrLand(st, landed);
+    if (st.arrDefer && st.arrPos >= 0 && !st.fill && !st.fillWait && st.arrSeek < 0) { st.arrDefer = false; PLAY.arrCue(st); }
+    if (st.arrPos < 0 || st.eb || st.fill || st.bar % PLAY.curBars(st)) return;
+    if (st.arrNoCount) { st.arrNoCount = false; return; }   /* (the top after a fill inserted before bar 1: the same time) */
+    if (st.arrSame) { if (st.fillWait) return; PLAY.arrSet(st, st.arrPos + 1); }
+    else if (st.arrCued) return;
+    st.arrCyc++;
+    const last = st.arrCyc === st.arrLast && st.req < 0 && !st.endReq && !st.endBars;
+    if (!last || !st.arr[st.arrPos].way) PLAY.arrEvent(st);   /* its fill for this time (the last one's way, if a fill, instead) */
+    if (last) PLAY.arrFinal(st, false);
+  },
+  go(st) {                                         /* CC 29: the entry playing ends at its section's end, then the next; stopped: from
+                                                       the top; no arrangement: as CC 24 */
+    if (!st.arr.length) { PLAY.step(st, 1); return; }
+    if (!st.playing || st.counting || st.arrPos < 0) {
+      if (!st.playing) PLAY.arrReset(st);
+      if (st.req < 0 || !st.playing || st.counting) PLAY.request(st, st.arr[0].sec);
+      return;
+    }
+    if (st.arrCued || st.req >= 0 || st.endReq || st.endBars) return;
+    if (st.eb || st.arrCyc < 0) { st.arrLast = 0; return; }
+    st.arrLast = st.arrCyc;
+    PLAY.arrFinal(st, true);
+  },
+  /* the view's words, as the device's LIVE (ui_drummer.c live_arr): part "PART 2/5", time "2 OF 3" or "HOLD", go: a held
+     entry with nothing cued, the next entry's section or STOP; null without one */
+  arrInfo(st) {
+    if (!st.arr.length || st.arrPos < 0) return null;
+    const e = st.arr[st.arrPos], part = `PART ${st.arrPos + 1}/${st.arr.length}`;
+    if (!e.times && st.arrLast === Infinity) {
+      const nx = st.arr[st.arrPos + 1];
+      return { part, time: "HOLD", hold: true, go: st.req >= 0 ? null : nx ? st.spec.sections[nx.sec].name : "STOP" };
+    }
+    const of = e.times || st.arrLast + 1;
+    return { part, time: `${Math.min(of, Math.max(1, st.arrCyc + 1))} OF ${of}`, hold: false, go: null };
   },
   /* the tempo as section k lands, or is cued from stopped (sng.c sng_tempo, 2026-11-07): its own ("bpm" on the
      section) when it has one, the song's back when it has none and the one before had its own; else as the box
@@ -2837,7 +3037,7 @@ const PLAY = {
   load(st, spec) {
     if (!st.playing || st.counting) {
       const counting = st.counting;
-      Object.assign(st, PLAY.create(spec, st.countIn));
+      Object.assign(st, PLAY.create(spec, st.countIn, st.arrMode));
       if (counting) { st.playing = true; st.counting = counting; st.req = 0; }
       return;
     }
@@ -2845,15 +3045,16 @@ const PLAY = {
     st.swing = +st.spec.swing || 0; st.swing8 = st.spec.swing_grid === "1/8";   /* (the old song's swing goes on with its pattern) */
     st.spec = spec;
     st.req = -1; st.atEnd = false; st.endReq = 0; st.endBars = 0; st.endEb = false;
+    st.arr = st.arrMode ? PLAY.arrList(spec) : []; PLAY.arrReset(st);   /* (its arrangement from its top) */
   },
-  stop(st) { st.playing = false; st.stopped = true; st.req = -1; st.brk = false; st.eb = null; st.ebB = 0; st.fill = st.atEnd = false; st.fillWait = 0; st.fillBars = 0; st.nextBar = false; st.endReq = st.endBars = 0; st.endEb = false; st.counting = 0; },
+  stop(st) { st.playing = false; st.stopped = true; st.req = -1; st.brk = false; st.eb = null; st.ebB = 0; st.fill = st.atEnd = false; st.fillWait = 0; st.fillBars = 0; st.nextBar = false; st.endReq = st.endBars = 0; st.endEb = false; st.counting = 0; PLAY.arrReset(st); },
   /* a fill cuts the entry or break playing; the ending's outro in its entry: the stop at the fill's end, as any ending
      with a fill pending (seq.c eb_cut) */
   ebCut(st) { st.eb = null; st.ebB = 0; if (st.endEb) { st.endEb = false; st.endBars = st.bar + st.endReq; st.endReq = 0; } },
   /* a new bar: the fill over at its bar line (a fill bar of its own: the pattern from its top; or the section cued, or
      the ending's stop), the one asked for in the last beat on, the request at the section's end (live_block) */
   bar(st) {
-    let over = false;
+    let over = false, landed = -1;
     const ebOver = !!st.eb && st.bar >= st.ebB;      /* the entry or break played: the pattern from its top (below) */
     if (st.fill) {
       if (st.fillBars > 1) st.fillBars--;
@@ -2871,7 +3072,7 @@ const PLAY = {
                                                         and swing with its first section, sng.c sng_globals) */
       const enter = st.brk || st.sec !== st.req || st.sec < 0 || entering;   /* (its entry: from another section, from stopped,
                                                         a song just loaded; never the section playing asked for again) */
-      st.sec = st.req; st.req = -1; st.step = 0; st.pos = 0; st.bar = 0; st.fill = false; st.fillBars = 0; st.fillWait = 0; st.nextBar = false;
+      st.sec = landed = st.req; st.req = -1; st.step = 0; st.pos = 0; st.bar = 0; st.fill = false; st.fillBars = 0; st.fillWait = 0; st.nextBar = false;
       PLAY.tempo(st, st.sec);                       /* its own tempo, or the song's back (2026-11-07) */
       const e = enter ? PLAY.ebOf(st.spec.sections[st.sec], st.brk) : null;
       st.eb = e && e.eb; st.ebN = e ? e.n : 0; st.ebB = e ? e.bars : 0; st.ebBrk = !!(e && st.brk); st.brk = false;   /* (ebBrk: the screen's word) */
@@ -2884,9 +3085,16 @@ const PLAY = {
                                                         variation after its fill-in); without one the fill ran to the
                                                         section's end, which is its top. An entry or break over: the
                                                         pattern from its top */
-      st.step = 0; st.pos = 0; st.bar = 0; st.eb = null; st.ebB = 0;
+      if (over && !ebOver && st.arrSeek >= 0) {      /* a fill the arrangement inserted (2026-11-30): the pattern on from the
+                                                        bar it came before, the same time through (seq.c seq_seek_bar) */
+        const s = PLAY.playing(st), y = st.arrSeek;
+        st.arrSeek = -1;
+        st.pos = y * PLAY.barU(s); st.step = Math.round(st.pos / PLAY.STEP_U[s.div]); st.bar = y; st.arrNoCount = y === 0;
+      } else { st.step = 0; st.pos = 0; st.bar = 0; }
+      st.eb = null; st.ebB = 0;
       if (st.endEb) { st.endEb = false; st.endBars = st.endReq; st.endReq = 0; }   /* the ending's outro, its entry played: its bars from here */
     }
+    PLAY.arrBar(st, landed);                         /* the arrangement (2026-11-28) */
   },
   /* the hits of the step the clock is on, then one step further; null when stopped */
   tick(st) {
@@ -2940,7 +3148,7 @@ const PLAY = {
     const len = on8 ? (Math.floor(st.pos / gu) % 2 ? gu - swung : gu + swung) / (gu / su) : Math.round(st.pos / su) % 2 ? su - swung : su + swung;
     const out = { hits, sec: st.sec, step: i, bar: st.bar, fill: fillNow, fb: !eb && !!(fb && fi >= 0 && fi < fbn), eb, brk: st.brk, secs: ((60 / st.bpm) * len) / 48, u: len, newBar: false,
                   pos: st.pos, req: st.req, wait: st.fillWait, end: !!(st.endReq || st.endBars),
-                  ebB: st.eb ? st.ebB : 0, ebBrk: !!st.ebBrk, fillBars: st.fillBars };   /* (the view: where in the bar and the
+                  ebB: st.eb ? st.ebB : 0, ebBrk: !!st.ebBrk, fillBars: st.fillBars, arr: PLAY.arrInfo(st) };   /* (the view: where in the bar and the
                                                         pattern, what comes, at this step; the entry's or break's bars and the
                                                         fill's left, for the bar label) */
     st.step++;
@@ -2977,6 +3185,7 @@ const PEDALIN = {
       case 25: return { kind: "step", dir: -1 };
       case 26: return { kind: "tap" };
       case 28: return { kind: "break", k: v };    /* (2026-10-18; 127: the section playing's) */
+      case 29: return { kind: "go" };            /* (2026-11-28: the arrangement's next entry) */
       default: return null;
     }
   },
@@ -2991,6 +3200,7 @@ const PEDALIN = {
       case "stop": return "STOP";
       case "step": return a.dir > 0 ? "NEXT" : "PREVIOUS";
       case "tap": return "TAP";
+      case "go": return "GO";
       case "song": return a.slot < 0 ? "NO SONG" : a.slot >= SNG.SLOTS ? `FACTORY ${a.slot - SNG.SLOTS + 1}` : `SONG ${a.slot}`;
       default: return "";
     }
@@ -3269,10 +3479,24 @@ const SED = {
    * before the change), the new number, a string in its place (the name of a section gone), or null to keep it;
    * the song's note and the sections' rewritten in place */
   renum(spec, count, f) {
+    SED.arrRenum(spec, count, f);                   /* (the arrangement's entries the same way, 2026-11-28) */
     const rew = (t) => String(t).replace(/@(\d+)/g, (m, d) => { const n = +d, r = n >= 1 && n <= count ? f(n) : null; return r == null ? m : typeof r === "number" ? "@" + r : r; });
     if (spec.notes) spec.notes = rew(spec.notes);
     spec.sections.forEach((sec, i) => { if (sec.notes) spec.sections[i] = { ...sec, notes: rew(sec.notes) }; });
   },
+  /* the arrangement's entries (by number from 0) after the sections changed: f(n) for n = number + 1, as renum's (a
+     string: the section is gone, its entries go; null: kept). None left: no arrangement */
+  arrRenum(spec, count, f) {
+    if (!Array.isArray(spec.arrangement)) return;
+    spec.arrangement = spec.arrangement.flatMap((e) => {
+      if (typeof e.section !== "number") return [e];
+      const n = e.section + 1, r = n >= 1 && n <= count ? f(n) : null;
+      return r == null ? [e] : typeof r === "number" ? [{ ...e, section: r - 1 }] : [];
+    });
+    if (!spec.arrangement.length) delete spec.arrangement;
+  },
+  /* the arrangement as the editor keeps it: every entry by its section's number (a name resolved), or none; throws */
+  arrNorm(spec) { const a = SNG.arrOf(spec); return a.length ? SNG.arrJson(a) : null; },
   outro(sec, on) { return SED.norm({ ...sec, outro: !!on }); },
   /* the bars of a section as sections of one bar each (the fill condition kept) */
   split(sec, atBar) {
@@ -3736,14 +3960,14 @@ const TEXT = {
     sedSteps: "ステップ", sedBars: "小節数", sedBarsHelp: "パターンの長さを拍子の小節数で（1〜255 ステップに収まる数）。小節の途中で終わるファイルはステップ数で示し、隣のステップ欄で変えられます", sedTime: "拍子", sedSecBpm: "このセクション独自のテンポ（40..240）。空欄: 曲のテンポ {bpm}。セクションが始まると切り替わり、独自のテンポのない次のセクションで曲のテンポに戻る", playOwnBpm: "再生中のセクション独自のテンポ：ここで変えるとそのテンポが変わる。独自のテンポのないセクションで曲のテンポに戻る", sedOutro: "アウトロ", sedDup: "複製", sedNew: "新規セクション", sedDel: "削除", sedSplit: "分割（小節）", sedSplitBtn: "分割", sedMerge: "次と結合",
     sedBarWarn: "拍子の小節に揃っていません：切り替えは小節線まで待ちます。", sedBarFix: "拍子を {sig} に",
     sedPen: "ペン:", sedRat: "ラチェット", sedFlam: "フラム", sedMark: "フィル:", sedMarkAlways: "常に", sedMarkF: "フィル時のみ", sedMarkN: "フィル時は休み", sedGridHelp: "クリックでペンのレベル・ラチェット・フィル印の打点、同じ打点をもう一度で消す。フィル印が「フィル時のみ」「フィル時は休み」のとき、既にある打点をクリックするとその印を変えます（黄の枠: フィル時のみ、赤の枠: フィル時は休み）。上の行はステップ全体の印。", sedBarsHelp: "ファイルの小節（このセクションの範囲に印）：1 つをクリック、続けてもう 1 つで範囲（255 ステップに収まる数まで）。パターン、フィル、エントリー、ブレイクに。",
-    sedHear: "クリックで音を聞く", sedKey: "キー: ", sedUndo: "元に戻す", sedRedo: "やり直す", sedPlaySec: "このセクションを試聴", sedKeys: "キー: n 通常、h 強、s 弱、g ゴースト、x 消去、r ラチェット、l フラム、m フィル印、[ ] 前後のセクション、Delete 選択ステップを消去、Ctrl+C / Ctrl+V ステップのコピーと貼り付け、Ctrl+Z / Ctrl+Y 元に戻す / やり直す、p このセクションを試聴。レーン名をクリックすると音が鳴ります。", sedCols: "ステップ（番号をクリック、Shift+クリックで範囲。フィル小節・エントリー・ブレイクの番号も：そこへコピーと貼り付け）:", sedCopy: "コピー", sedPaste: "貼り付け（選択位置に）", sedClear: "消去", sedCopied: "コピーしました: ", sedUseBars: "選んだ小節をパターンに", sedUseFill: "選んだ小節をフィルに", sedEntry: "エントリー", sedBreak: "ブレイク", sedEbNone: "なし", sedEbBar: "小節", sedEbBars: "小節", sedUseEntry: "選んだ小節をエントリーに", sedUseBreak: "選んだ小節をブレイクに", sedDivDropped: "セクションのステップの間に落ちる打点を捨てました（分割がファイルの 1/16 より粗い：先に細かくしてから選び直してください）: ", sedEbHelp: "エントリーとブレイク：セクションのパターンの前に鳴る小節（無音でも可）。終わるとパターンは頭から始まり、その間に押したセクションはその終わりで切り替わります。エントリーは別のセクションや停止から入るとき、ブレイクは CC 28（再生中のセクションにも）で鳴ります。グリッドではエントリーはパターンの左、ブレイクは右（どちらも青い隙間の向こう）。", sedFill: "フィル", sedNotes: "曲のメモ", sedSecNotes: "セクションのメモ", sedNotesPrev: "本体での表示: ", sedNotesNoSec: "この番号のセクションはありません（入力どおりに表示）", sedNotesHelp: "自由なテキスト、各 255 文字まで（本体のフォントは Latin-1）。本体は LIVE の状態行に 1 行目を、ENV で全文を表示します。@2 はセクション 2 の名前の略記です（名前で表示され、番号はここでのセクションの追加・分割・結合・削除に合わせて付け替えられます）。", sedFbInfo: " + フィル {n} ステップ", sedFbHelp: "隙間の右はこのセクション専用のフィル（追加の小節、1〜4）：フィルは次の小節線からこれを丸ごと演奏し（必要ならセクションの終わりを越えて）、その後パターンは頭から、または押したセクションへ。セクションが持つのはこれか、パターンに埋め込んだフィル印（アレンジャーキーボードのフィル：押した所から、印の位置で）のどちらかで、両方は持てません。追加すると、パターンの最後の小節（印どおりに鳴る形）が写され、印は消えます。", sedFbMerge: "フィルをパターンに統合", sedFbDropMarks: "印を捨てる", sedFbDropMarksHelp: "専用フィルを残し、パターンに埋め込まれたフィル印と条件を捨てます：「フィルのみ」の打点は消え（専用フィルがあると鳴らない）、「フィル以外」の打点は常に鳴ります。", sedBothWarn: "パターンにフィル印・条件が {n} 個あり、専用フィルもあります：本体は専用フィルを演奏し、印は鳴りません。パターンに統合するか、印を捨ててください。", sedMarkOff: "専用フィルがある間はフィル印を使えません（パターンに統合すれば使えます）", sedFbAddedMarks: "フィルを追加し、パターンの印を畳み込みました。フィルのみ / フィル以外: ", sedFbMarksDropped: "印を捨てました。消えた「フィルのみ」の打点 / 消した印と条件: ", sedFbMergeHelp: "フィルをパターンの最後の小節にフィル印として畳み込み、フィルを消します（追加の逆）：両方にある打点はそのまま、パターンだけの打点は「フィル以外」、フィルだけの打点は「フィルのみ」として書き込みます。以後フィルはセクションの終わりまで印どおりに鳴ります。両方にあって強さ・ラチェット・フラムが違う打点はパターンのものを残します。", sedFbMerged: "フィルを印としてパターンに統合しました。フィルのみ / フィル以外 / 両方: ", sedFbDiffer: "、フィルと違うのでパターンの打点を残した: ", sedFbDropped: "、パターンの先頭より前で捨てた: ", sedEdit: "編集", sedDropped: "パターンと重なるフィルの打点は捨てました: ", sedTooMany: "16 セクションまで", sedNoMerge: "結合できません（分割数が違うか 255 ステップ超）", sedDivLong: "分割数を変えられません（その分割数では 255 ステップ超）: 先にパターンを短くしてください", sedDivLoss: "{div} に変えると、新しいグリッドの間に落ちるヒット {n} 個が消えます（パターン、フィル小節、エントリー、ブレイク）。変更しますか？", sedDivSwing: "スウィング {sw} が有効なので、スウィングで動くヒット {n} 個は、書かれたステップではなく {div} で実際に鳴る位置に最も近いステップに置かれます（三連のスウィングなら 8 分の裏は三連の位置。本体も同じです）。変更しますか？", sedDivHelp: "分割数を変えてもヒットは拍の上の位置を保ちます: 1/16 から 1/8 では間の 16 分が消え、1/8 から 1/16 では間に空のステップが入ります",
+    sedHear: "クリックで音を聞く", sedKey: "キー: ", sedUndo: "元に戻す", sedRedo: "やり直す", sedPlaySec: "このセクションを試聴", sedKeys: "キー: n 通常、h 強、s 弱、g ゴースト、x 消去、r ラチェット、l フラム、m フィル印、[ ] 前後のセクション、Delete 選択ステップを消去、Ctrl+C / Ctrl+V ステップのコピーと貼り付け、Ctrl+Z / Ctrl+Y 元に戻す / やり直す、p このセクションを試聴。レーン名をクリックすると音が鳴ります。", sedCols: "ステップ（番号をクリック、Shift+クリックで範囲。フィル小節・エントリー・ブレイクの番号も：そこへコピーと貼り付け）:", sedCopy: "コピー", sedPaste: "貼り付け（選択位置に）", sedClear: "消去", sedCopied: "コピーしました: ", sedUseBars: "選んだ小節をパターンに", sedUseFill: "選んだ小節をフィルに", sedEntry: "エントリー", sedBreak: "ブレイク", sedEbNone: "なし", sedEbBar: "小節", sedEbBars: "小節", sedUseEntry: "選んだ小節をエントリーに", sedUseBreak: "選んだ小節をブレイクに", sedDivDropped: "セクションのステップの間に落ちる打点を捨てました（分割がファイルの 1/16 より粗い：先に細かくしてから選び直してください）: ", sedEbHelp: "エントリーとブレイク：セクションのパターンの前に鳴る小節（無音でも可）。終わるとパターンは頭から始まり、その間に押したセクションはその終わりで切り替わります。エントリーは別のセクションや停止から入るとき、ブレイクは CC 28（再生中のセクションにも）で鳴ります。グリッドではエントリーはパターンの左、ブレイクは右（どちらも青い隙間の向こう）。", sedFill: "フィル", sedNotes: "曲のメモ", sedArr: "アレンジ", sedArrNone: "なし（セクションはペダルの指示までループ）", sedArrHelp: "曲を通して演奏します：上から順に各パートのセクションを指定回数、または「ホールド」ならペダルのゴー（CC 29）まで繰り返し、つなぎ（そのまま、終わりにフィル、指定小節からフィル：フィルの後に切り替え）で次のパートへ。最後のパートが終わると停止。ペダルでセクションを押すといつも通り切り替わり、アレンジはそのセクションの次の出番から続きます。2026-11-28 より前のファームウェアはアレンジを無視してループします。", sedArrAdd: "パートを追加", sedArrPlay: "通して試聴", sedArrClear: "アレンジを消す", sedArrClearConfirm: "アレンジを消しますか？（セクションはそのまま）", sedArrHold: "ホールド", sedArrPlain: "そのまま", sedArrFillEnd: "終わりにフィル", sedArrFillBar: "小節からフィル", sedArrDel: "このパートを消す", sedArrFills: "フィル:", sedArrFill: "フィル:", sedArrAddFill: "+ フィル", sedArrRep: "回目", sedArrEvery: "毎", sedArrBar: "小節", sedArrAfter: "その後", sedArrLastBar: "最後の小節", sedArrDelFill: "このフィルを消す", sedArrFillOwn: "このセクションは専用フィルを持つので、フィルは追加の小節：指定の回の後（小節なし）か、その小節の前に入り、その後パターンはその小節から続きます", sedArrFillMarks: "このセクションのフィルはパターンの印なので、指定の小節（なし：最後の小節）から回の終わりまでフィル・モードで、小節を置き換えます", sedSecNotes: "セクションのメモ", sedNotesPrev: "本体での表示: ", sedNotesNoSec: "この番号のセクションはありません（入力どおりに表示）", sedNotesHelp: "自由なテキスト、各 255 文字まで（本体のフォントは Latin-1）。本体は LIVE の状態行に 1 行目を、ENV で全文を表示します。@2 はセクション 2 の名前の略記です（名前で表示され、番号はここでのセクションの追加・分割・結合・削除に合わせて付け替えられます）。", sedFbInfo: " + フィル {n} ステップ", sedFbHelp: "隙間の右はこのセクション専用のフィル（追加の小節、1〜4）：フィルは次の小節線からこれを丸ごと演奏し（必要ならセクションの終わりを越えて）、その後パターンは頭から、または押したセクションへ。セクションが持つのはこれか、パターンに埋め込んだフィル印（アレンジャーキーボードのフィル：押した所から、印の位置で）のどちらかで、両方は持てません。追加すると、パターンの最後の小節（印どおりに鳴る形）が写され、印は消えます。", sedFbMerge: "フィルをパターンに統合", sedFbDropMarks: "印を捨てる", sedFbDropMarksHelp: "専用フィルを残し、パターンに埋め込まれたフィル印と条件を捨てます：「フィルのみ」の打点は消え（専用フィルがあると鳴らない）、「フィル以外」の打点は常に鳴ります。", sedBothWarn: "パターンにフィル印・条件が {n} 個あり、専用フィルもあります：本体は専用フィルを演奏し、印は鳴りません。パターンに統合するか、印を捨ててください。", sedMarkOff: "専用フィルがある間はフィル印を使えません（パターンに統合すれば使えます）", sedFbAddedMarks: "フィルを追加し、パターンの印を畳み込みました。フィルのみ / フィル以外: ", sedFbMarksDropped: "印を捨てました。消えた「フィルのみ」の打点 / 消した印と条件: ", sedFbMergeHelp: "フィルをパターンの最後の小節にフィル印として畳み込み、フィルを消します（追加の逆）：両方にある打点はそのまま、パターンだけの打点は「フィル以外」、フィルだけの打点は「フィルのみ」として書き込みます。以後フィルはセクションの終わりまで印どおりに鳴ります。両方にあって強さ・ラチェット・フラムが違う打点はパターンのものを残します。", sedFbMerged: "フィルを印としてパターンに統合しました。フィルのみ / フィル以外 / 両方: ", sedFbDiffer: "、フィルと違うのでパターンの打点を残した: ", sedFbDropped: "、パターンの先頭より前で捨てた: ", sedEdit: "編集", sedDropped: "パターンと重なるフィルの打点は捨てました: ", sedTooMany: "16 セクションまで", sedNoMerge: "結合できません（分割数が違うか 255 ステップ超）", sedDivLong: "分割数を変えられません（その分割数では 255 ステップ超）: 先にパターンを短くしてください", sedDivLoss: "{div} に変えると、新しいグリッドの間に落ちるヒット {n} 個が消えます（パターン、フィル小節、エントリー、ブレイク）。変更しますか？", sedDivSwing: "スウィング {sw} が有効なので、スウィングで動くヒット {n} 個は、書かれたステップではなく {div} で実際に鳴る位置に最も近いステップに置かれます（三連のスウィングなら 8 分の裏は三連の位置。本体も同じです）。変更しますか？", sedDivHelp: "分割数を変えてもヒットは拍の上の位置を保ちます: 1/16 から 1/8 では間の 16 分が消え、1/8 から 1/16 では間に空のステップが入ります",
     playTitle: "試聴", playCheat: "ペダルのコマンド（ペダルのチャンネルの MIDI CC）", playCheatCmd: "ペダル", playCheatWhat: "動作", playCheatKey: "キー",
     playC20: "再生中のセクションが終わったらセクション n（0 が最初）。停止中はそれで開始", playC27: "次の小節でセクション n（待機中のフィルは取り消し、再生中のフィルは小節の終わりまで）",
     playC21: "フィル：専用フィルは次の小節から丸ごと、印は今から（最後の拍なら次の小節を丸ごと）", playC21n: "フィル：次の小節を丸ごと", playC21e: "フィル：セクションの終わりに。セクションを最後まで演奏してから専用フィルを丸ごと、次にパターンの頭か指定したセクション（専用フィルがなければ CC 21 1 と同じ、次の小節を丸ごと）",
     playC28: "セクション n をブレイクから（127 は再生中のもの）", playC22: "エンディング：アウトロ n を 1 回、そして停止（127 はソングのアウトロ、なければ予約中のセクションをその方式で）",
     playC23: "すぐに停止", playC24: "次 / 前のセクション", playC26: "タップテンポ", playCPC: "ソング：0〜15 スロット、16〜31 ファクトリー・グルーヴ",
-    playCheatNote: "セクションへのフィル：CC 21 と CC 20 を同じスイッチに。タイルを Shift+クリック：次の小節で、フィルなし。停止中、カウントインが設定されていれば先にクリック。",     playKitDefault: "キット: エディタの隣のもの ", kitPreloaded: "ドラムキット: Muldjord (DrumGizmo, CC BY) をパッドに: ", playPrev: "前のセクション", playNext: "次のセクション", playFill: "フィル", playFillNext: "次の小節にフィル", playFillEnd: "終わりにフィル", playEnd: "エンディング", playBreak: "ブレイク", playPlay: "再生", playTap: "タップ", playStop: "停止", playKitFiles: "キットの WAV を選ぶ", playNoSong: "ソングを開くか、スロットの「試聴」を押してください", playNoKit: "キット: なし（ドラムキットページのパッド、または WAV）", playKitPads: "キット: ドラムキットページのパッド", playKitWavs: "キット: WAV ", playBtn: "試聴", playBar: "小節 ", playCued: "待機中",
-    playKeys: "キー: 1〜8 セクション（0: 9〜16 と切り替え、Shift: 次の小節で）・ f フィル（F: 次の小節を丸ごと、g: セクションの終わりに）・ , . 前 / 次 ・ e エンディング ・ b ブレイク ・ スペース 停止 ・ - / + テンポ ・ t タップ",
+    playCheatNote: "セクションへのフィル：CC 21 と CC 20 を同じスイッチに。タイルを Shift+クリック：次の小節で、フィルなし。停止中、カウントインが設定されていれば先にクリック。",     playKitDefault: "キット: エディタの隣のもの ", kitPreloaded: "ドラムキット: Muldjord (DrumGizmo, CC BY) をパッドに: ", playPrev: "前のセクション", playNext: "次のセクション", playFill: "フィル", playFillNext: "次の小節にフィル", playFillEnd: "終わりにフィル", playEnd: "エンディング", playGo: "ゴー", playArrHelp: "アレンジ・モード（本体: HOME 長押し）：オンでアレンジのある曲を通して演奏、オフ（起動時）はセクションをペダルの指示までループ", playGoHelp: "アレンジ・モード：演奏中のパートをセクションの終わりで終え、書かれたつなぎで次のパートへ（ホールド中のソロも）。停止中: 頭から", playGoNone: "アレンジ・モードがオフか、この曲にアレンジがないので、次のセクションと同じ", playBreak: "ブレイク", playPlay: "再生", playTap: "タップ", playStop: "停止", playKitFiles: "キットの WAV を選ぶ", playNoSong: "ソングを開くか、スロットの「試聴」を押してください", playNoKit: "キット: なし（ドラムキットページのパッド、または WAV）", playKitPads: "キット: ドラムキットページのパッド", playKitWavs: "キット: WAV ", playBtn: "試聴", playBar: "小節 ", playCued: "待機中",
+    playKeys: "キー: 1〜8 セクション（0: 9〜16 と切り替え、Shift: 次の小節で）・ f フィル（F: 次の小節を丸ごと、g: セクションの終わりに）・ , . 前 / 次 ・ e エンディング ・ b ブレイク ・ a ゴー（アレンジの次）・ スペース 停止 ・ - / + テンポ ・ t タップ",
     playHum: "ヒューマナイズ", humOff: "オフ", humLight: "軽め", humMore: "強め",
     pinFrom: "MIDI 入力", pinClock: "MIDI クロックに合わせる", liveLead: "画面を先に", pinListen: "ペダルを聴く", pinStop: "聴くのをやめる", pinNone: "（使える MIDI 機器なし）", pinFm1: "FM-1：TRS ジャック（SETUP > MIDI 2 > TRS TO USB をオン）", pinOn: "チャンネル {ch} を聴いています", pinNoMidi: "このブラウザには Web MIDI がありません", bleConnect: "Bluetooth で接続", bleOff: "{name} を切断", bleOffLog: "Bluetooth を切断しました", bleOn: "Bluetooth: {name} に接続、チャンネル {ch} を聴いています", bleNo: "このブラウザには Web Bluetooth がありません。Android・Windows・macOS の Chrome か Edge で開いてください（Linux の Chrome は chrome://flags の Web Bluetooth を有効に。Firefox と Safari にはありません）", bleCtx: "Web Bluetooth は https か http://localhost のページでしか使えません。このページは ", bleNone: "デバイスが選ばれませんでした", bleLost: "Bluetooth が切れました。再接続します", bleGone: "Bluetooth が切れました。もう一度「Bluetooth で接続」を押してください", pinNoSong: "ソングがありません（スロットの「試聴」か、ソングを開いてください）", pinHelp: "本物のペダル（Ampero、または間の USB MIDI インターフェース）でブラウザのプレーヤーを動かします。FM-1 と同じ CC 20..28 と PC を、ペダルカードのチャンネルで受けます。PC n はセット（セットリストタブ）の n 曲目、なければ接続中の FM-1（または模擬 FM-1）のスロット n のソングを開きます。PC 16〜31 はファクトリー・グルーヴ。音を出すため、最初に「ペダルを聴く」を押してください。「MIDI クロックに合わせる」で、その入力のテンポと START / STOP に従います（FM-1 の SETUP > PEDAL > MIDI CLOCK IN と同じ。カウントインはなし）。FM-1 をこの機器の USB につなぎ、SETUP > MIDI 2 > TRS TO USB をオンにすると、FM-1 自体がここの入力になります（TRS ジャックが受けたペダルとクロック）。MIDI インターフェースなしでプレーヤーが FM-1 に従います。「Bluetooth で接続」は代わりに BLE MIDI でペダルを受けます（Bluetooth MIDI のペダル、または MIDI ブリッジを入れた FM-1）。Android・Windows・macOS の Chrome か Edge で、https か localhost のページから（Linux の Chrome はフラグが必要）。Firefox と iPhone の Safari には Web Bluetooth がありません。", pedalTitle: "ペダル", pedalHelp: "ペダルボードの MIDI チャンネル（CC 20..28 と PC）と、停止中にセクションを押したときのカウントイン（クリック 1〜2 小節）。電源を切っても保持されます。", pedalCh: "チャンネル", pedalSet: "設定", pedalClock: "MIDI クロック入力", clockTrs: "TRS ジャック", clockUsb: "USB",
     pedalClockHelp: "ペダルボードのクロックのテンポと START / STOP に従います（Ampero: CLOCK OUT (TRS) をオン）。すぐに設定されます", pedalNow: "今: ", pedalOff: "オフ", pedalAny: "すべて", pedalCount: "カウントイン", pedalBar: "1 小節", pedalBars: "2 小節",
@@ -3879,14 +4103,14 @@ const TEXT = {
     sedSteps: "steps", sedBars: "bars", sedBarsHelp: "The pattern's length in whole bars of its time (1 to what 255 steps hold); a loaded file's length between bars is named in steps, and the steps box beside sets it", sedTime: "time", sedSecBpm: "the section's own tempo (40..240); blank: the song's, {bpm}. It takes effect as the section lands, and the song's comes back with the next section that has none", playOwnBpm: "the section playing has a tempo of its own: the box and the tap set that one; the song's comes back with a section that has none", sedOutro: "outro", sedDup: "Duplicate", sedNew: "New section", sedDel: "Delete", sedSplit: "split at bar", sedSplitBtn: "Split", sedMerge: "Merge with next",
     sedBarWarn: "Not whole bars of its time: a change waits for the bar line.", sedBarFix: "Set time to {sig}",
     sedPen: "pen:", sedRat: "ratchet", sedFlam: "flam", sedMark: "fill:", sedMarkAlways: "always", sedMarkF: "only in a fill", sedMarkN: "not in a fill", sedGridHelp: "Click a cell to set a hit with the pen's level, ratchet and fill mark; click the same hit again to clear it. With the fill mark on 'only in a fill' or 'not in a fill', clicking a hit that is there changes its mark instead (amber ring: only in a fill, red ring: not in a fill). The top row marks a whole step at once.", sedBarsHelp: "The file's bars (this section's own range marked): click one, then another to select a run (as many as 255 steps hold), as the pattern, the fill, the entry or the break.",
-    sedHear: "click: hear this lane", sedKey: "key: ", sedUndo: "Undo", sedRedo: "Redo", sedPlaySec: "Play this section", sedKeys: "Keys: n normal, h hard, s soft, g ghost, x erase, r ratchet, l flam (a grace note before the hit), m fill mark, [ ] previous / next section, Delete clears the selected steps, Ctrl+C / Ctrl+V copy and paste them, Ctrl+Z / Ctrl+Y undo / redo, p plays this section. Click a lane's name to hear its sound.", sedCols: "steps (click a number, shift-click another for a range; the fill bar's, entry's and break's numbers too, to copy and paste there):", sedCopy: "Copy", sedPaste: "Paste at the selection", sedClear: "Clear", sedCopied: "copied: ", sedUseBars: "Pattern = selected bars", sedUseFill: "Fill = selected bars", sedEntry: "Entry", sedBreak: "Break", sedEbNone: "none", sedEbBar: "bar", sedEbBars: "bars", sedUseEntry: "Entry = selected bars", sedUseBreak: "Break = selected bars", sedDivDropped: "hits between the section's steps dropped (its division is coarser than the file's 1/16: set it finer first, then pick the bars again): ", sedEbHelp: "Entry and break: bars played before the section's pattern (silence too); after them the pattern starts from its top, and a section asked for meanwhile comes in at their end. The entry plays when the section comes in from another one or from stopped, the break on CC 28 (the section playing too). In the grid: the entry left of the pattern, the break at the right, each past a blue gap.", sedFill: "Fill", sedNotes: "Song notes", sedSecNotes: "Section notes", sedNotesPrev: "on the device: ", sedNotesNoSec: "no section with this number: shown as typed", sedNotesHelp: "free text, up to 255 characters each (Latin-1: the device's font); the device shows the first line on LIVE's state line while nothing is announced, and the whole on ENV. @2 stands for section 2's name (shown as the name; the number follows the sections as they are added, split, merged or deleted here)", sedFbInfo: " + a fill of {n} steps", sedFbHelp: "Right of the gap: the section's fill of its own, extra bars, 1 to 4: a fill plays them whole, from the next bar line (past the section's end if it must), then the pattern from its top, or the section asked for. A section has this or a fill embedded in the pattern as marks (an arranger keyboard's fill: from the press, where the marks sit), never both: added, it starts as the pattern's last bars the way the marks played them, and the marks go.", sedFbMerge: "Merge into the pattern", sedFbDropMarks: "Drop the marks", sedFbDropMarksHelp: "Keep the fill of its own and drop the fill marks and conditions embedded in the pattern: a hit only in a fill goes (never heard with a fill of its own), one not in a fill plays always.", sedBothWarn: "{n} fill mark(s) or condition(s) in the pattern and a fill of its own: the device plays the fill and never hears the marks. Merge into the pattern, or drop the marks.", sedMarkOff: "fill marks are off while the section has a fill of its own (merge it into the pattern to use them)", sedFbAddedMarks: "fill added; the pattern's marks folded in, only in a fill / not in a fill: ", sedFbMarksDropped: "marks dropped, hits only in a fill gone / marks and conditions cleared: ", sedFbMergeHelp: "The fill folded back into the pattern's last bars as fill marks, and removed (the opposite of adding one): a hit in both plays always, one in the pattern only is marked not in a fill, one in the fill only is written in as only in a fill. A fill then plays the marks to the section's end. A hit in both at another level, ratchet or flam keeps the pattern's.", sedFbMerged: "fill merged into the pattern as marks, only in a fill / not in a fill / both: ", sedFbDiffer: "; the pattern's hit kept where the fill's differed: ", sedFbDropped: "; before the pattern's start, dropped: ", sedEdit: "Edit", sedDropped: "fill hits dropped where the pattern hits too: ", sedTooMany: "at most 16 sections", sedNoMerge: "cannot merge (different division, or over 255 steps)", sedDivLong: "cannot change the division (over 255 steps at that one): shorten the pattern first", sedDivLoss: "Changing to {div} drops {n} hit(s) that fall between the new grid's steps (the pattern, fill bar, entry and break). Change anyway?", sedDivSwing: "Swing {sw} is on, so {n} hit(s) the swing moves land on the {div} step nearest to where they sound, not on their written step (a 1/8 \"and\" under a triplet swing: the triplet step; the device does the same). Change anyway?", sedDivHelp: "Changing the division keeps the hits in their place on the beat: 1/16 to 1/8 drops the 16ths between, 1/8 to 1/16 puts an empty step between",
+    sedHear: "click: hear this lane", sedKey: "key: ", sedUndo: "Undo", sedRedo: "Redo", sedPlaySec: "Play this section", sedKeys: "Keys: n normal, h hard, s soft, g ghost, x erase, r ratchet, l flam (a grace note before the hit), m fill mark, [ ] previous / next section, Delete clears the selected steps, Ctrl+C / Ctrl+V copy and paste them, Ctrl+Z / Ctrl+Y undo / redo, p plays this section. Click a lane's name to hear its sound.", sedCols: "steps (click a number, shift-click another for a range; the fill bar's, entry's and break's numbers too, to copy and paste there):", sedCopy: "Copy", sedPaste: "Paste at the selection", sedClear: "Clear", sedCopied: "copied: ", sedUseBars: "Pattern = selected bars", sedUseFill: "Fill = selected bars", sedEntry: "Entry", sedBreak: "Break", sedEbNone: "none", sedEbBar: "bar", sedEbBars: "bars", sedUseEntry: "Entry = selected bars", sedUseBreak: "Break = selected bars", sedDivDropped: "hits between the section's steps dropped (its division is coarser than the file's 1/16: set it finer first, then pick the bars again): ", sedEbHelp: "Entry and break: bars played before the section's pattern (silence too); after them the pattern starts from its top, and a section asked for meanwhile comes in at their end. The entry plays when the section comes in from another one or from stopped, the break on CC 28 (the section playing too). In the grid: the entry left of the pattern, the break at the right, each past a blue gap.", sedFill: "Fill", sedNotes: "Song notes", sedArr: "Arrangement", sedArrNone: "none (the sections loop until the pedal says otherwise)", sedArrHelp: "The song played through: from the top, each part's section its times, or held until the pedal's go (CC 29), then its way into the next part (plain, a fill at the end, a fill from a bar: the change after the fill). The last part's end is the stop. A section asked for on the pedal lands as always, and the arrangement goes on from that section's next place in it. A firmware before 2026-11-28 ignores it and loops the sections.", sedArrAdd: "Add a part", sedArrPlay: "Play it through", sedArrClear: "Remove the arrangement", sedArrClearConfirm: "Remove the arrangement? (the sections stay)", sedArrHold: "hold", sedArrPlain: "plain", sedArrFillEnd: "fill at the end", sedArrFillBar: "fill from bar", sedArrDel: "remove this part", sedArrFills: "fills:", sedArrFill: "fill:", sedArrAddFill: "+ fill", sedArrRep: "repetition", sedArrEvery: "every", sedArrBar: "bar", sedArrAfter: "after it", sedArrLastBar: "last bar", sedArrDelFill: "remove this fill", sedArrFillOwn: "this section has a fill bar of its own, so the fill is extra bars: after that time through (no bar), or before the bar given, the pattern going on from that bar after it", sedArrFillMarks: "this section's fill is in its pattern's marks, so fill mode from the bar given (none: its last bar) to the end of that time through, replacing the bars", sedSecNotes: "Section notes", sedNotesPrev: "on the device: ", sedNotesNoSec: "no section with this number: shown as typed", sedNotesHelp: "free text, up to 255 characters each (Latin-1: the device's font); the device shows the first line on LIVE's state line while nothing is announced, and the whole on ENV. @2 stands for section 2's name (shown as the name; the number follows the sections as they are added, split, merged or deleted here)", sedFbInfo: " + a fill of {n} steps", sedFbHelp: "Right of the gap: the section's fill of its own, extra bars, 1 to 4: a fill plays them whole, from the next bar line (past the section's end if it must), then the pattern from its top, or the section asked for. A section has this or a fill embedded in the pattern as marks (an arranger keyboard's fill: from the press, where the marks sit), never both: added, it starts as the pattern's last bars the way the marks played them, and the marks go.", sedFbMerge: "Merge into the pattern", sedFbDropMarks: "Drop the marks", sedFbDropMarksHelp: "Keep the fill of its own and drop the fill marks and conditions embedded in the pattern: a hit only in a fill goes (never heard with a fill of its own), one not in a fill plays always.", sedBothWarn: "{n} fill mark(s) or condition(s) in the pattern and a fill of its own: the device plays the fill and never hears the marks. Merge into the pattern, or drop the marks.", sedMarkOff: "fill marks are off while the section has a fill of its own (merge it into the pattern to use them)", sedFbAddedMarks: "fill added; the pattern's marks folded in, only in a fill / not in a fill: ", sedFbMarksDropped: "marks dropped, hits only in a fill gone / marks and conditions cleared: ", sedFbMergeHelp: "The fill folded back into the pattern's last bars as fill marks, and removed (the opposite of adding one): a hit in both plays always, one in the pattern only is marked not in a fill, one in the fill only is written in as only in a fill. A fill then plays the marks to the section's end. A hit in both at another level, ratchet or flam keeps the pattern's.", sedFbMerged: "fill merged into the pattern as marks, only in a fill / not in a fill / both: ", sedFbDiffer: "; the pattern's hit kept where the fill's differed: ", sedFbDropped: "; before the pattern's start, dropped: ", sedEdit: "Edit", sedDropped: "fill hits dropped where the pattern hits too: ", sedTooMany: "at most 16 sections", sedNoMerge: "cannot merge (different division, or over 255 steps)", sedDivLong: "cannot change the division (over 255 steps at that one): shorten the pattern first", sedDivLoss: "Changing to {div} drops {n} hit(s) that fall between the new grid's steps (the pattern, fill bar, entry and break). Change anyway?", sedDivSwing: "Swing {sw} is on, so {n} hit(s) the swing moves land on the {div} step nearest to where they sound, not on their written step (a 1/8 \"and\" under a triplet swing: the triplet step; the device does the same). Change anyway?", sedDivHelp: "Changing the division keeps the hits in their place on the beat: 1/16 to 1/8 drops the 16ths between, 1/8 to 1/16 puts an empty step between",
     playTitle: "Play", playCheat: "Pedal commands (MIDI CC on the pedal channel)", playCheatCmd: "pedal", playCheatWhat: "does", playCheatKey: "key",
     playC20: "section n (0 = the first) when the one playing ends; stopped: starts with it", playC27: "section n on the next bar (a fill pending: dropped; one playing: to the bar line)",
     playC21: "fill: a fill of its own whole on the next bar; marks from now (in the last beat: the whole next bar)", playC21n: "fill: the whole next bar", playC21e: "fill at the section's end: the section through, then its fill of its own, then the pattern or the section asked for (no fill of its own: as CC 21 1, the whole next bar)",
     playC28: "section n through its break (127: the one playing)", playC22: "ending: outro n once, then stop (127: the song's outro, or the section cued, in its manner)",
     playC23: "stop now", playC24: "next / previous section", playC26: "tap tempo", playCPC: "song: 0–15 the slots, 16–31 the factory grooves",
-    playCheatNote: "A fill into a section: CC 21 and CC 20 on one switch. Shift-click a tile: on the next bar, no fill. Stopped, a section counts in first if Count-in is set.",     playKitDefault: "kit: the device's kit served next to the editor ", kitPreloaded: "Drum kit: Muldjord (DrumGizmo, CC BY) on the pads: ", playPrev: "Previous section", playNext: "Next section", playFill: "Fill", playFillNext: "Fill next bar", playFillEnd: "Fill at the end", playEnd: "Ending", playBreak: "Break", playPlay: "Play", playTap: "Tap", playStop: "Stop", playKitFiles: "Choose the kit's WAVs", playNoSong: "Open a Guitar Pro file, or press Play on a slot", playNoKit: "kit: none (the Drum kit page's pads, or WAVs)", playKitPads: "kit: the Drum kit page's pads", playKitWavs: "kit: WAVs ", playBtn: "Play", playBar: "bar ", playCued: "cued",
-    playKeys: "keys: 1–8 a section (0: switches to 9–16 and back; shift: on the next bar) · f fill (F: the whole next bar; g: at the section's end) · , . previous / next · e ending · b break · space stop · - / + tempo · t tap",
+    playCheatNote: "A fill into a section: CC 21 and CC 20 on one switch. Shift-click a tile: on the next bar, no fill. Stopped, a section counts in first if Count-in is set.",     playKitDefault: "kit: the device's kit served next to the editor ", kitPreloaded: "Drum kit: Muldjord (DrumGizmo, CC BY) on the pads: ", playPrev: "Previous section", playNext: "Next section", playFill: "Fill", playFillNext: "Fill next bar", playFillEnd: "Fill at the end", playEnd: "Ending", playGo: "Go", playArrHelp: "arrangement mode (the device: HOME held): on, a song with an arrangement plays it through; off (as at power-on), the sections loop until the pedal says otherwise", playGoHelp: "arrangement mode: the part playing ends at its section's end, then the next part as written (a held solo too); stopped: from the top", playGoNone: "arrangement mode off, or no arrangement in this song: as next section", playBreak: "Break", playPlay: "Play", playTap: "Tap", playStop: "Stop", playKitFiles: "Choose the kit's WAVs", playNoSong: "Open a Guitar Pro file, or press Play on a slot", playNoKit: "kit: none (the Drum kit page's pads, or WAVs)", playKitPads: "kit: the Drum kit page's pads", playKitWavs: "kit: WAVs ", playBtn: "Play", playBar: "bar ", playCued: "cued",
+    playKeys: "keys: 1–8 a section (0: switches to 9–16 and back; shift: on the next bar) · f fill (F: the whole next bar; g: at the section's end) · , . previous / next · e ending · b break · a go (the arrangement's next part) · space stop · - / + tempo · t tap",
     playHum: "humanize", humOff: "off", humLight: "light", humMore: "more",
     pinFrom: "MIDI in from", pinClock: "Follow its MIDI clock", liveLead: "Screen ahead", pinListen: "Listen to the pedal", pinStop: "Stop listening", pinNone: "(no MIDI device available)", pinFm1: "FM-1: its TRS jack (SETUP > MIDI 2 > TRS TO USB on)", pinOn: "listening on channel {ch}", pinNoMidi: "this browser has no Web MIDI", bleConnect: "Connect Bluetooth", bleOff: "Disconnect {name}", bleOffLog: "Bluetooth disconnected", bleOn: "Bluetooth: {name} connected, listening on channel {ch}", bleNo: "this browser has no Web Bluetooth: open the page in Chrome or Edge on Android, Windows or macOS (on Linux, Chrome keeps it behind its Web Bluetooth flag in chrome://flags; Firefox and Safari have none)", bleCtx: "Web Bluetooth works only on https or http://localhost pages: this page is ", bleNone: "no device chosen", bleLost: "Bluetooth connection lost, reconnecting", bleGone: "Bluetooth connection lost: press Connect Bluetooth again", pinNoSong: "no song (press Play on a slot, or open one)", pinHelp: "The real pedal (the Ampero, or a USB MIDI interface between them) drives the player in the browser: the same CC 20..28 and PC as the FM-1, on the Pedal card's channel. PC n opens song n of the set (the Setlist tab), else the song in slot n of the FM-1 connected (or the simulated one); PC 16 to 31 the factory grooves. Press Listen first: the browser plays sound only after a click. With Follow its MIDI clock the player takes that input's tempo and START / STOP, as the FM-1 with SETUP > PEDAL > MIDI CLOCK IN (no count-in: the master counts). With the FM-1 on this device's USB and its SETUP > MIDI 2 > TRS TO USB on, the FM-1 itself is an input here: the pedal and the clock its TRS jack receives, so the player follows the FM-1 with no MIDI interface of its own. Connect Bluetooth takes the pedal over BLE MIDI instead (a Bluetooth MIDI pedal, or an FM-1 running the MIDI bridge): Chrome or Edge on Android, Windows or macOS, from https or localhost (Chrome on Linux needs its Web Bluetooth flag); Firefox and Safari on the iPhone have no Web Bluetooth.", pedalTitle: "Pedal", pedalHelp: "The pedalboard's MIDI channel (its CC 20..28 and PC), and the count-in: a section pressed while stopped first clicks one or two bars at the tempo. Kept through power-off.", pedalCh: "channel", pedalSet: "Set", pedalClock: "MIDI clock in", clockTrs: "TRS jack", clockUsb: "USB",
     pedalClockHelp: "the tempo and START / STOP from the pedalboard's clock (on the Ampero: CLOCK OUT (TRS) on); set at once", pedalNow: "now: ", pedalOff: "off", pedalAny: "any", pedalCount: "count-in", pedalBar: "1 bar", pedalBars: "2 bars",
@@ -4866,6 +5090,8 @@ function sedLoad(spec, name, extra = {}) {
   const clean = { ...spec };
   delete clean.bars; delete clean.ranges;
   clean.sections = (clean.sections || []).map((x) => SED.norm(x));
+  try { const a = SED.arrNorm(clean); if (a) clean.arrangement = a; else delete clean.arrangement; }   /* (names to numbers) */
+  catch (e) { delete clean.arrangement; sayK("error", e.message); }
   Object.assign(SONGED, { spec: clean, name: name || clean.name, bars: extra.bars || spec.bars || null, ranges: extra.ranges || spec.ranges || null, sel: 0, barA: -1, barB: -1, hist: SED.hist() });
   sedRender();
   showTab("songs");
@@ -4875,8 +5101,91 @@ function sedSpecOut() {                                   /* the song as sent or
   const sp = SONGED.spec;
   return { name: $("sed-name").value.trim() || sp.name, ...(sp.notes && String(sp.notes).trim() ? { notes: String(sp.notes).slice(0, 255) } : {}),
            bpm: +$("sed-bpm").value || sp.bpm, kit: $("sed-kit").value === "" ? SNG.KIT_DEFAULT : +$("sed-kit").value, swing: +$("sed-swing").value || 0, ...($("sed-swgrid").value === "1/8" ? { swing_grid: "1/8" } : {}),
-           drum_level: sp.drum_level ?? 100, drum_reverb: sp.drum_reverb ?? 20, sections: sp.sections };
+           drum_level: sp.drum_level ?? 100, drum_reverb: sp.drum_reverb ?? 20, sections: sp.sections,
+           ...(sp.arrangement && sp.arrangement.length ? { arrangement: sp.arrangement } : {}) };
 }
+/* the arrangement's rows (2026-11-28): an entry a row, its section, its times or hold, its way into the next (plain, the
+   fill at the end, the fill from bar b), moved and taken out; the entry the player is in, marked */
+function sedArrRender(sp) {
+  const arr = sp.arrangement || [], rows = $("sed-arr-rows");
+  $("sed-arr-sum").textContent = `${t("sedArr")}: ` + (arr.length ? arr.map((e) => (sp.sections[e.section] || {}).name + (e.times === "hold" ? " (" + t("sedArrHold") + ")" : e.times > 1 ? " x" + e.times : "")).join(" > ") : t("sedArrNone"));
+  const typing = document.activeElement;                   /* (a times box being typed in: not redrawn under the cursor; a
+                                                             button or a select clicked keeps the focus in Firefox, and
+                                                             skipping for it left a part removed, moved or changed on
+                                                             screen as it was, 2026-11-28) */
+  if (rows.contains(typing) && typing.tagName === "INPUT" && typing.type === "number") return;
+  /* every control reads the entry as it is when it acts (2026-11-28: they kept the entry of the last redraw, and a row
+     not redrawn since wrote that copy back whole, undoing a section, times or fill set meanwhile; the song too: an undo
+     puts a new copy in SONGED.spec) */
+  const cur = (i) => (SONGED.spec.arrangement || [])[i];
+  const set = (i, f) => { const a = SONGED.spec.arrangement, e = a && a[i]; if (e) { a[i] = f(e); sedRender(); } };
+  const barsOf = (k) => { const x = SONGED.spec.sections[k]; return x ? PLAY.secBars(x) : 1; };
+  const live = SPLAY.st && SPLAY.st.spec && SPLAY.st.spec.name === sp.name ? SPLAY.st.arrPos : -1;
+  rows.replaceChildren(...arr.map((e, i) => {
+    const sec = sp.sections[e.section], bars = barsOf(e.section);
+    const ss = el("select", { onchange: () => set(i, (c) => ({ ...c, section: +ss.value, ...(typeof c.fill === "number" ? { fill: Math.min(c.fill, barsOf(+ss.value)) } : {}) })) },
+      ...sp.sections.map((x, k) => el("option", { value: String(k), text: `${k + 1}: ${x.name}` })));
+    ss.value = String(e.section);
+    const hold = e.times === "hold";
+    const tn = el("input", { type: "number", min: "1", max: "255", style: "width: 4em", value: hold ? "" : String(e.times ?? 1), disabled: hold || null,
+      onchange: () => set(i, (c) => ({ ...c, times: Math.max(1, Math.min(255, Math.round(+tn.value) || 1)) })) });
+    const th = el("input", { type: "checkbox", onchange: () => set(i, (c) => ({ ...c, times: th.checked ? "hold" : 1 })) });
+    th.checked = hold;
+    const way = e.fill === "end" ? "end" : typeof e.fill === "number" ? "bar" : "";
+    const ws = el("select", { onchange: () => set(i, (c) => { const { fill, ...rest } = c; return ws.value === "end" ? { ...rest, fill: "end" } : ws.value === "bar" ? { ...rest, fill: Math.max(1, barsOf(c.section) - 1) } : rest; }) },
+      el("option", { value: "", text: t("sedArrPlain") }), el("option", { value: "end", text: t("sedArrFillEnd") }), el("option", { value: "bar", text: t("sedArrFillBar") }));
+    ws.value = way;
+    const fb = el("select", { hidden: way !== "bar" || null, onchange: () => set(i, (c) => ({ ...c, fill: +fb.value })) },
+      ...Array.from({ length: bars }, (_, b) => el("option", { value: String(b + 1), text: String(b + 1) })));
+    if (way === "bar") fb.value = String(Math.min(e.fill, bars));
+    const mv = (d) => { const a = SONGED.spec.arrangement, j = i + d; if (a && cur(i) && j >= 0 && j < a.length) { [a[i], a[j]] = [a[j], a[i]]; sedRender(); } };
+    const del = () => { const sp2 = SONGED.spec, a = sp2.arrangement; if (!a || !a[i]) return; a.splice(i, 1); if (!a.length) delete sp2.arrangement; sedRender(); };
+    /* its fills (2026-11-30): [repetition | every] N [the section's kind: after it / last bar | bar Y] ✕, + fill */
+    const own = !!(sec && sec.fillbar), fills = e.fills || [];
+    const setF = (j, f) => set(i, (c) => { const fs = [...(c.fills || [])]; if (!fs[j]) return c; const v = f(fs[j]); if (v) fs[j] = v; else fs.splice(j, 1); const { fills: _, ...rest } = c; return fs.length ? { ...rest, fills: fs } : rest; });
+    const fillRow = (x, j) => {
+      const every = "every" in x, n = x.every ?? x.rep, ks = el("select", { onchange: () => setF(j, (c) => { const v = c.every ?? c.rep, { rep, every: ev, ...r } = c; return ks.value === "every" ? { ...r, every: v } : { ...r, rep: v }; }) },
+        el("option", { value: "rep", text: t("sedArrRep") }), el("option", { value: "every", text: t("sedArrEvery") }));
+      ks.value = every ? "every" : "rep";
+      const nn = el("input", { type: "number", min: "1", max: "255", style: "width: 3.5em", value: String(n),
+        onchange: () => setF(j, (c) => ({ ...c, [("every" in c) ? "every" : "rep"]: Math.max(1, Math.min(255, Math.round(+nn.value) || 1)) })) });
+      const bs = el("select", { onchange: () => setF(j, (c) => { const { bar, ...r } = c; return +bs.value ? { ...r, bar: +bs.value } : r; }) },
+        el("option", { value: "0", text: t(own ? "sedArrAfter" : "sedArrLastBar") }),
+        ...Array.from({ length: bars }, (_, b) => el("option", { value: String(b + 1), text: `${t("sedArrBar")} ${b + 1}` })));
+      bs.value = String(Math.min(x.bar || 0, bars));
+      bs.title = t(own ? "sedArrFillOwn" : "sedArrFillMarks");
+      return el("div", {}, el("span", { class: "dim", text: t("sedArrFill") + " " }), el("span", { class: "sedfill" }, ks, nn, bs, el("button", { class: "warn", title: t("sedArrDelFill"), onclick: () => setF(j, () => null) }, "✕")));
+    };
+    const addF = el("button", { onclick: () => set(i, (c) => ({ ...c, fills: [...(c.fills || []), { rep: Math.min(2, c.times === "hold" ? 2 : +c.times || 1) }] })) }, t("sedArrAddFill"));
+    return el("li", { class: i === live ? "on" : null },
+      ss, tn, el("label", {}, th, " " + t("sedArrHold")), ws, fb,
+      el("button", { title: "earlier", onclick: () => mv(-1) }, "▲"), el("button", { title: "later", onclick: () => mv(1) }, "▼"),
+      el("button", { class: "warn", title: t("sedArrDel"), onclick: del }, "✕"),
+      el("span", { class: "dim sedfillshead", text: t("sedArrFills") }), addF,
+      ...(fills.length ? [el("div", { class: "sedfills" }, ...fills.map(fillRow))] : []));
+  }));
+  $("sed-arr-add").disabled = arr.length >= SNG.ARR_MAX;
+  $("sed-arr-play").disabled = !arr.length;
+  $("sed-arr-clear").disabled = !arr.length;
+}
+$("sed-arr-add").addEventListener("click", () => {          /* the next entry: the section after the last one's (the selected one first) */
+  const sp = SONGED.spec;
+  if (!sp) return;
+  const a = sp.arrangement || (sp.arrangement = []), last = a[a.length - 1];
+  if (a.length >= SNG.ARR_MAX) return;
+  a.push({ section: last ? Math.min(last.section + 1, sp.sections.length - 1) : SONGED.sel, times: 1 });
+  $("sed-arr").open = true;
+  sedRender();
+});
+$("sed-arr-clear").addEventListener("click", () => { if (SONGED.spec && confirm(t("sedArrClearConfirm"))) { delete SONGED.spec.arrangement; sedRender(); } });
+$("sed-arr-play").addEventListener("click", () => {        /* the song played through from its first entry (the go from stopped) */
+  if (!SONGED.spec) return;
+  SPLAY.arrMode = true;                                    /* (arrangement mode on: the device's HOME held) */
+  playSetSong(sedSpecOut(), SONGED.name);
+  PLAY.go(SPLAY.st);
+  playStart();
+  playRender();
+});
 function sedSec() { return SONGED.spec ? SONGED.spec.sections[SONGED.sel] : null; }
 function sedSet(sec) { SONGED.spec.sections[SONGED.sel] = sec; sedRender(); }
 function sedMark() { if (SONGED.spec && SONGED.hist) SED.mark(SONGED.hist, SONGED.spec); }   /* (every change goes through a render) */
@@ -4891,7 +5200,8 @@ function sedUndo() { sedMark(); sedRestore(SED.undo(SONGED.hist)); }
 function sedRedo() { sedMark(); sedRestore(SED.redo(SONGED.hist)); }
 function sedPlaySec() {                                    /* the song in the player, this section looping (its count-in as set) */
   if (!SONGED.spec) return;
-  playSetSong(sedSpecOut(), SONGED.name);
+  const { arrangement, ...loop } = sedSpecOut();             /* (this section looping: the arrangement would move on) */
+  playSetSong(loop, SONGED.name);
   PLAY.request(SPLAY.st, SONGED.sel);
   playStart();
   playRender();
@@ -4943,6 +5253,7 @@ function sedRender() {
   $("sed-bpm").value = sp.bpm; sedKitOptions(sp.kit ?? SNG.KIT_DEFAULT); $("sed-kit").value = sp.kit ?? SNG.KIT_DEFAULT; $("sed-swing").value = sp.swing ?? 0;
   $("sed-swgrid").value = sp.swing_grid === "1/8" ? "1/8" : "1/16";
   if (document.activeElement !== $("sed-notes")) $("sed-notes").value = sp.notes || "";
+  sedArrRender(sp);
   const chips = $("sed-chips");
   chips.replaceChildren(...sp.sections.map((x, k) => el("button", { "aria-pressed": k === SONGED.sel ? "true" : "false", title: t("sedKey") + "[ ]", onclick: () => { SONGED.sel = k; SONGED.barA = SONGED.barB = -1; SONGED.colA = SONGED.colB = -1; sedRender(); } },
     `${k + 1}: ${x.name}${x.outro ? "*" : ""}`)));   /* (1..16, as the device's tiles and keys; CC 20 counts from 0) */
@@ -5222,8 +5533,8 @@ function sedBpmLive() {                                    /* the song playing b
   if (st.playing && !st.cur && st.sec === SONGED.sel) { PLAY.tempo(st, st.sec); playRender(); }
 }
 $("sed-barfix").addEventListener("click", () => { const sec = sedSec(); if (sec && $("sed-barfix").dataset.sig) sedSet(SED.setTime(sec, $("sed-barfix").dataset.sig)); });
-$("sed-up").addEventListener("click", () => { const k = SONGED.sel, a = SONGED.spec.sections; if (k > 0) { [a[k - 1], a[k]] = [a[k], a[k - 1]]; SONGED.sel--; sedRender(); } });
-$("sed-down").addEventListener("click", () => { const k = SONGED.sel, a = SONGED.spec.sections; if (k + 1 < a.length) { [a[k + 1], a[k]] = [a[k], a[k + 1]]; SONGED.sel++; sedRender(); } });
+$("sed-up").addEventListener("click", () => { const k = SONGED.sel, a = SONGED.spec.sections; if (k > 0) { [a[k - 1], a[k]] = [a[k], a[k - 1]]; SED.arrRenum(SONGED.spec, a.length, (n) => n === k + 1 ? k : n === k ? k + 1 : n); SONGED.sel--; sedRender(); } });   /* (the arrangement's entries go with their sections) */
+$("sed-down").addEventListener("click", () => { const k = SONGED.sel, a = SONGED.spec.sections; if (k + 1 < a.length) { [a[k + 1], a[k]] = [a[k], a[k + 1]]; SED.arrRenum(SONGED.spec, a.length, (n) => n === k + 1 ? k + 2 : n === k + 2 ? k + 1 : n); SONGED.sel++; sedRender(); } });
 $("sed-dup").addEventListener("click", () => { const a = SONGED.spec.sections, sec = sedSec(), k = SONGED.sel; if (!sec) return; if (a.length >= SNG.SECTIONS) { sayK("sedTooMany"); return; } a.splice(k + 1, 0, SED.rename(SED.outro(sec, false), sec.name + " 2")); SED.renum(SONGED.spec, a.length - 1, (n) => n > k + 1 ? n + 1 : n); SONGED.sel++; sedRender(); });   /* (the notes' "@n" after it move up, 2026-11-06) */
 $("sed-new").addEventListener("click", () => { const a = SONGED.spec.sections, k = SONGED.sel; if (a.length >= SNG.SECTIONS) { sayK("sedTooMany"); return; } a.splice(k + 1, 0, SED.blank("PART " + (a.length + 1))); SED.renum(SONGED.spec, a.length - 1, (n) => n > k + 1 ? n + 1 : n); SONGED.sel++; sedRender(); });
 $("sed-del").addEventListener("click", () => { const a = SONGED.spec.sections, k = SONGED.sel; if (a.length > 1 && confirm(t("songsEraseConfirm").replace("{n}", sedSec().name))) { const name = a[k].name; a.splice(k, 1); SED.renum(SONGED.spec, a.length + 1, (n) => n === k + 1 ? name : n > k + 1 ? n - 1 : n); sedRender(); } });   /* (its "@n" becomes its name) */
@@ -5283,12 +5594,12 @@ $("sed-send").addEventListener("click", async () => {
 $("sed-save").addEventListener("click", () => { if (SONGED.spec) { const sp = sedSpecOut(); download(`${fileSlug(sp.name)}.json`, sp); } });
 
 /* Play: the song through Web Audio with the kit's pads (the Drum kit page's, or WAVs named by lane) */
-const SPLAY = { spec: null, name: "", st: null, ctx: null, bufs: new Array(16).fill(null), src: "", timer: 0, next: 0, ui: null, count: 0, hum: 1,
+const SPLAY = { spec: null, name: "", st: null, arrMode: false, ctx: null, bufs: new Array(16).fill(null), src: "", timer: 0, next: 0, ui: null, count: 0, hum: 1,
                 queue: [], heard: null, raf: 0, u: 0, marks: [], setIdx: -1, taps: [] };   /* taps: the Tap button's times */   /* setIdx: the set's song in the player */   /* u: the units (1/48 beat) scheduled since the start */   /* queue: the steps scheduled ahead, with their time; heard: the one sounding */
 function playSetSong(spec, name) {
   playStop();
   SPLAY.spec = spec; SPLAY.name = name;
-  SPLAY.st = spec ? PLAY.create(spec, SPLAY.count) : null;
+  SPLAY.st = spec ? PLAY.create(spec, SPLAY.count, SPLAY.arrMode) : null;   /* (the mode kept from song to song, as the device) */
   if (spec && navigator.userActivation && navigator.userActivation.isActive) playWake();   /* (picked by a click: the audio ready) */
   playRender();
 }
@@ -5495,8 +5806,8 @@ function playLiveDraw() {
     bar = `${L.word} ${b + 1} / ${nbars}`;
     name = s.name;
     frac = Math.min(1, (b * barU + (ev.pos % barU) + PLAY.STEP_U[s.div]) / (nbars * barU));
-  } else if (st && sp) {                                    /* stopped: the section cued, or the first */
-    const k = st.req >= 0 ? st.req : 0, s = sp.sections[k];
+  } else if (st && sp) {                                    /* stopped: the section cued, or the first (the arrangement's) */
+    const k = st.req >= 0 ? st.req : st.arr.length ? st.arr[0].sec : 0, s = sp.sections[k];
     if (s) { name = s.name; num = SNG.meter(s.time).num; nbars = PLAY.secBars(s); bar = t("playCued"); }
   }
   if (beats.children.length !== num) beats.replaceChildren(...Array.from({ length: num }, () => el("i")));
@@ -5512,15 +5823,25 @@ function playLiveDraw() {
     for (let k = 1; k <= ticks; k++) prog.append(el("s", { style: `left: ${(100 * k) / nbars}%` }));
   }
   let say = "", cls = "plive-state";                        /* what comes, as the device says it */
-  const shown = playing >= 0 ? playing : !ev && st && sp ? (st.req >= 0 ? st.req : 0) : -1;   /* the section on screen (the device's live_sec) */
+  const shown = playing >= 0 ? playing : !ev && st && sp ? (st.req >= 0 ? st.req : st.arr.length ? st.arr[0].sec : 0) : -1;   /* the section on screen (the device's live_sec) */
   if (ev && sp) {
     if (ev.end) { say = "ENDING"; cls += " end"; }
     else if (ev.req >= 0 && ev.sec >= 0 && (ev.wait || ev.fill)) { say = `FILL > ${sp.sections[ev.req].name}`; cls += " fill"; }   /* (a fill into the change) */
     else if (ev.req >= 0 && ev.sec >= 0 && ev.brk) say = `BREAK: ${sp.sections[ev.req].name}`;   /* (CC 28: through its break) */
     else if (ev.req >= 0 && ev.sec >= 0) say = `NEXT: ${sp.sections[ev.req].name}`;
-    else if (ev.wait) { say = ev.wait > 1 ? "FILL AT THE END" : "FILL NEXT BAR"; cls += " fill"; }   /* (more than a bar line
+    else if (ev.wait) {                               /* (2026-11-30: the bar a fill waits for, in this time through: an
+                                                            arrangement's fill from bar 3 said FILL AT THE END) */
+      const L = sp.sections[ev.sec] ? PLAY.barLabel(ev, sp.sections[ev.sec]) : null, at = L ? (ev.bar % L.bars) + ev.wait : 0;
+      say = ev.wait > 1 && L && !ev.ebB && at < L.bars ? `FILL ON BAR ${at + 1}` : ev.wait > 1 ? "FILL AT THE END" : "FILL NEXT BAR";
+      cls += " fill";
+    }   /* (more than a bar line
                                                             away: after the section's end, CC 21 value 2) */
     else if (ev.fill) { say = "FILL"; cls += " fill"; }
+    else if (ev.arr && ev.arr.go) say = `GO > ${ev.arr.go}`;   /* a held entry: where the go (CC 29) leads (2026-11-28) */
+  }
+  {                                                         /* the arrangement's place, as the device's LIVE (2026-11-28) */
+    const a = ev && ev.sec >= 0 ? ev.arr : null, ae = $("pl-arr");
+    ae.replaceChildren(...(a ? [a.part + "  ", el("span", { class: a.hold ? "hold" : null, text: a.time })] : []));
   }
   if (!say && sp && shown >= 0 && sp.sections[shown]) {   /* nothing announced: the section's note, its first line (the song's
                                                         when it has none), dim, as the device's state line (2026-11-04, asked) */
@@ -5530,8 +5851,13 @@ function playLiveDraw() {
   stEl.textContent = say;
   stEl.className = cls;
   const cued = ev ? ev.req : st ? st.req : -1;
-  for (const id of ["play-prev", "play-fill", "play-fillnext", "play-fillend", "play-next", "play-break", "play-end"]) $(id).disabled = !st;   /* (no song: nothing to drive) */
+  for (const id of ["play-prev", "play-fill", "play-fillnext", "play-fillend", "play-next", "play-break", "play-end", "play-go"]) $(id).disabled = !st;   /* (no song: nothing to drive) */
   $("play-play").disabled = !st || st.playing;
+  {                                                         /* arrangement mode: the device's header badge (2026-11-28) */
+    const b = $("play-arr");
+    b.setAttribute("aria-pressed", SPLAY.arrMode ? "true" : "false");
+    b.classList.toggle("has", !!(sp && PLAY.arrList(sp).length));
+  }
   $("play-stop").disabled = !st || !st.playing;
   [...$("play-secs").children].forEach((b, k) => {
     b.classList.toggle("on", k === playing);
@@ -5564,6 +5890,8 @@ function playRender(light = false) {
     $("play-fillnext").title = "CC 21, value 1  " + t("sedKey") + "F";
     $("play-fillend").title = "CC 21, value 2  " + t("sedKey") + "g  (" + t("playC21e") + ")";
     $("play-end").title = "CC 22  " + t("sedKey") + "e";
+    $("play-arr").title = t("playArrHelp");
+    $("play-go").title = "CC 29  " + t("sedKey") + "a  (" + t(SPLAY.arrMode && sp && PLAY.arrList(sp).length ? "playGoHelp" : "playGoNone") + ")";
     $("play-break").title = "CC 28 127  " + t("sedKey") + "b  (the section playing through its break, at its end; F first for a fill into it)";
     $("play-stop").title = "CC 23  " + t("sedKey") + "space";
     $("play-play").title = t("sedKey") + "p";
@@ -5595,7 +5923,7 @@ $("play-play").addEventListener("click", () => playPlay());
    press clicks the button at once and the click of the release is dropped; keys (Enter, space) and touch, which may be a
    scroll, keep the click. Any press or key with a song in the player wakes the audio (playWake) */
 const PRESS = { btn: null };
-const pressBtn = (t) => t instanceof Element ? t.closest("#play-play, #play-stop, #play-break, #play-end, #play-prev, #play-next, #play-fill, #play-fillnext, #play-fillend, #play-secs button") : null;
+const pressBtn = (t) => t instanceof Element ? t.closest("#play-play, #play-stop, #play-break, #play-end, #play-go, #play-prev, #play-next, #play-fill, #play-fillnext, #play-fillend, #play-secs button") : null;
 document.addEventListener("pointerdown", (e) => {
   PRESS.btn = null;
   if (SPLAY.st) playWake();
@@ -5626,9 +5954,16 @@ $("pl-tap").addEventListener("click", () => { const bpm = PEDALIN.tap(SPLAY.taps
 function playPlay() {
   const st = SPLAY.st;
   if (!st || st.playing) return;
-  PLAY.request(st, st.req >= 0 ? st.req : 0); playStart(); playRender();
+  PLAY.request(st, st.req >= 0 ? st.req : st.arr.length ? st.arr[0].sec : 0); playStart(); playRender();
 }
 $("play-end").addEventListener("click", () => { if (SPLAY.st) { PLAY.ending(SPLAY.st, null); playRender(true); } });
+function playArrMode(on) {                                 /* arrangement mode on or off (the device: HOME held) */
+  SPLAY.arrMode = on;
+  if (SPLAY.st) PLAY.arrModeSet(SPLAY.st, on);
+  playRender();
+}
+$("play-arr").addEventListener("click", () => playArrMode(!SPLAY.arrMode));
+$("play-go").addEventListener("click", () => { if (SPLAY.st) { PLAY.go(SPLAY.st); playStart(); playRender(); } });
 $("play-break").addEventListener("click", () => { if (SPLAY.st) { PLAY.brk(SPLAY.st, -1); playStart(); playRender(); } });
 $("play-stop").addEventListener("click", () => { playStop(); playRender(true); });
 $("play-count").addEventListener("change", () => playCountSet(+$("play-count").value));
@@ -5657,6 +5992,7 @@ document.addEventListener("keydown", (e) => {                /* keys 1..8: the s
   else if (e.key === "g") PLAY.fillNext(SPLAY.st, "end");   /* (at the section's end, CC 21 value 2) */
 
   else if (e.key === "e") PLAY.ending(SPLAY.st, null);
+  else if (e.key === "a") { PLAY.go(SPLAY.st); playStart(); playRender(); }   /* (CC 29, the go: the arrangement's next entry) */
   else if (e.key === "b") { PLAY.brk(SPLAY.st, -1); playStart(); playRender(); }   /* (CC 28 127: the section playing's break) */
   else if (e.key === " " || e.key === "s") { e.preventDefault(); playStop(); playRender(true); }
   else if (e.key === "p") playPlay();
@@ -5781,6 +6117,7 @@ function pinMsg(data, stamp = performance.now()) {
     case "ending": PLAY.ending(st, a.k); break;
     case "stop": playStop(); break;
     case "step": PLAY.step(st, a.dir); playStart(); break;
+    case "go": PLAY.go(st); playStart(); break;
     case "tap": { const bpm = PEDALIN.tap(PIN.taps, performance.now()); if (bpm) { st.bpm = bpm; pinLog(`${bpm} BPM`); } break; }
     default: break;
   }
