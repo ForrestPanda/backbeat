@@ -174,7 +174,7 @@ for the TRS cable:
 
 | Where | Setting | Value |
 | --- | --- | --- |
-| FM-1, SETUP > AUDIO | USB HOST | ON (KNOB 4 right, or OCT+ on the row), once: it is kept through power-off (2026-12-31). Switched on plugged into a computer, the FM-1 stays a device for the editor and the update (the row: ON: A COMPUTER HAS IT) |
+| FM-1, SETUP > AUDIO | USB HOST | ON (KNOB 4 right, or OCT+ on the row), once: it is kept through power-off (2026-12-31; run on the unit that day, "working correctly"). Switched on plugged into a computer, the FM-1 stays a device for the editor and the update (the row: ON: A COMPUTER HAS IT) |
 | FM-1, SETUP > PEDAL | PEDAL CHANNEL | the footswitches' channel, as over TRS |
 | FM-1, SETUP > PEDAL | MIDI CLOCK IN | USB, to follow the Ampero's clock (CLOCK OUT(USB) on the Ampero); TRS and OFF as before |
 | FM-1, SETUP > MIDI 2 | MIDI CLOCK OUT | ON, to make the FM-1 the clock master instead (the Ampero's CLOCK SOURCE: USB Only or Mixed) |

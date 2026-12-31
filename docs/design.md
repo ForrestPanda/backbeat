@@ -1809,8 +1809,8 @@ hazard; what it found and what was done:
   port came up, unless a computer has sent the device a request by then (`usb.setups`): switched on with a
   computer on the cable, the editor and the web installer find the FM-1, and the row says ON: A COMPUTER HAS IT.
   The update key, the rescue key and the dongle do not depend on any of it. OFF brings the device side back at
-  once. Verify on the unit: ON kept through a power-off with the Ampero on the cable; a start on a computer's
-  cable staying a device; a start with nothing on the cable, a host). The host code is
+  once. **On the unit 2026-12-31** (the user, the 578832 B build installed that day): "it's working correctly".
+  Not told apart in that: a start on a computer's cable staying a device; a start with nothing on the cable). The host code is
   Melodee 1.6.1's (github.com/keremimo/melodee, GPL-3.0-only, a Felucca fork like this one; a clone in
   `../../melodee`): `firmware/src/usb_host.c`, `usb_host_desc.h`, the two host helpers in `hal/fm1_usb.h`, and its
   test with a model of the SIE and the bus (`tests/usb_host_test.c`). What it does: waits for a device on the line,
