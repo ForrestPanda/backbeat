@@ -605,6 +605,14 @@ next bar). No named sections, one song, no fill tied to a section change.
    one writes. The panel drawing says 0.9.6. **Each change run on the first unit by the user before the release**
    (2026-11-12 "tested and it works", 2026-11-13 "perfect working correctly"); the release build differs from those
    builds in its version string only.
+   **0.9.7 (2026-12-31)**: version `BACKBEAT 0.9.7`, the package `backbeat-0.9.7.fwsc`, identity `FM-1_988` still:
+   the ARRANGEMENT mode with the go (CC 29) and the fills inside a part (songs with an arrangement in the song
+   format's new field; an older firmware loops their sections), SETUP > AUDIO > USB HOST kept across power-off,
+   SETUP > CLOCK's WHOLE BPM and its trim, a fill playing out its bar under CC 27 and the ending taking the section
+   cued; the importer writes the arrangement; the editor's and the installer's "not found" name USB HOST. **Each
+   run on the first unit by the user before the release** (2026-11-22, 2026-11-28, and 2026-12-31: "arrangement
+   mode is working correctly", "midi messages are working now", "it's working correctly" of the build with USB HOST
+   kept); the release build differs from that last build in its version string only.
 8. **More flash for the kit (proposed 2026-10-29, not started).** The user asked whether the samples could be
    compressed and loaded into RAM for better sound, since RAM is free and flash is not. Measured that day: the kit is
    IMA ADPCM, 4 bits a sample at 22 kHz (11 KB a second; 399 478 B, 36 s), played in place from the memory-mapped

@@ -4,7 +4,7 @@ What changed in each version of BackBeat, the firmware and the website (the edit
 <https://forrestpanda.github.io/backbeat/>). The version is on the device's boot screen and in SETUP > SYSTEM >
 ABOUT; the editor shows it next to the connect button.
 
-## Unreleased
+## 0.9.7 (2026-12-31)
 
 ### Firmware
 
@@ -68,6 +68,9 @@ ABOUT; the editor shows it next to the connect button.
   another master.
 - **The editor's player** does the same: a section on the next bar (shift) lets a fill playing finish its bar, and
   the ending takes the section cued.
+- **"Not found" says what USB HOST does.** With SETUP > AUDIO > USB HOST on, the FM-1 is no USB device for a
+  computer: the editor's and the installer's message now says to turn it OFF, or to switch the FM-1 on with the
+  computer's cable in.
 
 ## 0.9.6 (2026-11-19)
 

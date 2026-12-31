@@ -550,7 +550,7 @@
       <button id="connect" class="pri" data-t="connect" data-ic="port_usb_c"></button>
       <div class="links"><a class="dim" href="../installer/" data-t="installer"></a><a class="dim" href="../changelog/" data-t="changelog"></a><button class="lang" id="lang"></button></div>
       <button id="install" class="pri" data-t="install" hidden></button>
-      <!--DL--><a class="dim" id="offline" href="backbeat-editor.html" download="backbeat-editor-0.9.6.html" data-t="offline"></a><!--/DL-->
+      <!--DL--><a class="dim" id="offline" href="backbeat-editor.html" download="backbeat-editor-0.9.7.html" data-t="offline"></a><!--/DL-->
     </div>
   </aside>
 
@@ -3838,7 +3838,7 @@ const TEXT = {
     foot: "Chrome か Edge で使えます。", iconsCredit: "アイコン: Fukiai（MIT）Hügelton Instruments",
     nomidi: "このブラウザでは使えません。Chrome か Edge で開いてください。", nomidiCtx: "Web MIDI は https か http://localhost のページでしか使えません。このページは ", nomidiFile: "ダウンロードしたファイルとして開かれています", deniedFile: "Chrome はダウンロードしたファイルに Web MIDI を許可しません（Android）。エディタをアドレスから開いてください（例: http://localhost:8765/webapp/editor/）", pinDenied: "MIDI が許可されませんでした",
     denied: "MIDI（SysEx）の使用が許可されませんでした。",
-    nodevice: "BackBeat が見つかりません。USB で接続して、もう一度押してください。",
+    nodevice: "BackBeat が見つかりません。USB で接続して、もう一度押してください。FM-1 の SETUP > AUDIO > USB HOST がオンのときは、オフにしてください（またはこのケーブルをつないだまま電源を入れ直す）。",
     connecting: "接続中", reading: "読み込み中 ", steploading: "ステップを読み込み中 ",
     fwRefused: "このエディターは現在の BackBeat ファームウェア（エディタープロトコル 12）用です。この FM-1 は古い BackBeat（上のリンクのインストーラーで更新してください）か SLOOP（SLOOP のエディターをお使いください）です: ", protoN: "プロトコル",
     protocolL: "プロトコル",
@@ -3981,7 +3981,7 @@ const TEXT = {
     foot: "Works in Chrome or Edge.", iconsCredit: "Icons: Fukiai (MIT), Hügelton Instruments",
     nomidi: "This browser cannot do it. Open the page in Chrome or Edge.", nomidiCtx: "Web MIDI works only on https or http://localhost pages: this page is ", nomidiFile: "opened as a downloaded file", deniedFile: "Chrome grants no Web MIDI to a downloaded file (Android): open the editor from its address instead, e.g. http://localhost:8765/webapp/editor/", pinDenied: "MIDI access was not allowed",
     denied: "MIDI (SysEx) access was not allowed.",
-    nodevice: "BackBeat not found. Connect the FM-1 by USB and press Connect again.",
+    nodevice: "BackBeat not found. Connect the FM-1 by USB and press Connect again. With SETUP > AUDIO > USB HOST on, the FM-1 is not a USB device: turn it OFF, or switch the FM-1 off and on with this cable in.",
     connecting: "Connecting", reading: "Reading ", steploading: "Reading steps ",
     fwRefused: "This editor is for the current BackBeat firmware (editor protocol 12); this FM-1 runs an older BackBeat (update it with the installer page, the link above) or SLOOP (use SLOOP's editor): ", protoN: "protocol",
     protocolL: "Protocol",
